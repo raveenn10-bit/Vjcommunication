@@ -2,7 +2,7 @@
 
 Multi-branch billing, stock, credit, cash and reports. React app and TypeScript API in one Worker, with a D1 (SQLite) database.
 
-**Status:** version 1, tested on a local emulator only. It is not deployed and is not connected to any Cloudflare account. The logo, Wattala address and phone are real; prices, stock, people and sales are invented demo data.
+**Status:** version 1, tested locally and on Cloudflare. Live at https://vjcommunication.vjcommunication.workers.dev in the shop's own Cloudflare account; every push to `feature/pos-erp-v1` deploys automatically. The local copy uses demo data: the logo, Wattala address and phone are real; prices, stock, people and sales are invented demo data.
 
 ## Run it on your computer
 Needs Node 22+ and pnpm 10. No account is needed.

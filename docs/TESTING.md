@@ -5,7 +5,7 @@ Last run: 24 December 2026, on the local emulator (Miniflare D1/R2) and Chromium
 | Suite | Result | Covers |
 |---|---|---|
 | Typecheck, lint, build | Pass | All packages |
-| `pnpm test` | 40 of 40 | See below |
+| `pnpm test` | 42 of 42 | See below |
 | `pnpm test:e2e` | 10 of 10 | Barcode labels in both sizes, one on each page; Scan, sell and print by keyboard; answer lost after saving (one bill only); hold and reopen; return; 22 owner pages at 360, 768, 1024 and 1440 px in English and Sinhala with no sideways overflow or script errors |
 
 ## Acceptance gates
@@ -29,4 +29,4 @@ Last run: 24 December 2026, on the local emulator (Miniflare D1/R2) and Chromium
 | Backup checksum and contents | Tested. **Restore is not rehearsed** |
 
 ## Not tested yet
-Real receipt and label printers, scanner, cash drawer and phones; install on Android and iPhone; Safari and Firefox; screen readers and a full WCAG review; speed with 10,000 products and 50,000 sales; anything on real Cloudflare services.
+Real receipt and label printers, scanner, cash drawer and phones; install on Android and iPhone; Safari and Firefox; screen readers and a full WCAG review; speed with 10,000 products and 50,000 sales; many tills at once on Cloudflare.
