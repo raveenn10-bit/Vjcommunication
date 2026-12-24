@@ -60,6 +60,7 @@ export const ReasonInput = z.object({ reason: name(200) });
 
 export const StaffInput = z.object({ login: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,40}$/, "3-40 letters, numbers, dot or dash"), displayName: name(80), password: newPassword });
 export const StaffPatch = z.object({ displayName: name(80).optional(), active: z.boolean().optional(), password: newPassword.optional() });
+export const SetupInput = StaffInput.extend({ token: z.string().min(20).max(100) });
 export const RolesInput = z.object({ businessRoleId: id.nullable(), branches: z.array(z.object({ branchId: id, roleId: id })).max(50) });
 const permission = z.enum(ALL_PERMISSIONS as [Permission, ...Permission[]]);
 export const RoleInput = z.object({ name: name(60), permissions: z.array(permission), maxDiscountBp: z.number().int().min(0).max(10000) });

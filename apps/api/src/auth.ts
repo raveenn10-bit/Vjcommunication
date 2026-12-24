@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
-import { LoginInput, PasswordInput } from "@vj/contracts";
+import { LoginInput, PasswordInput, SetupInput } from "@vj/contracts";
 import { ApiError, audit, body, now, run, sha256, uid, type Actor, type AppEnv, type Ctx, type Row } from "./lib";
 
 // 100,000 is the most PBKDF2 iterations that Workers' Web Crypto accepts.
@@ -73,6 +73,20 @@ export const publicAuth = new Hono<AppEnv>().post("/auth/login", async (c) => {
     db.prepare("INSERT INTO audit_logs (id,business_id,actor_id,action,target_type,target_id,request_id,created_at) VALUES (?,?,?,?,?,?,?,?)").bind(uid(), u.business_id, u.id, "auth.login", "user", u.id, c.var.requestId, now()),
   ]);
   return c.json({ data: { ok: true } });
+});
+
+publicAuth.post("/auth/setup", async (c) => {
+  const i = await body(c, SetupInput), db = c.env.DB, h = await sha256(i.token), t = now(), id = uid();
+  const s = await db.prepare("SELECT business_id, role_id, used_at FROM setup_tokens WHERE token_hash=? AND expires_at>?").bind(h, t).first<Row>();
+  if (!s) throw new ApiError(403, "SETUP_LINK", "This setup link is not valid or has ended");
+  await run(c, [
+    db.prepare("UPDATE setup_tokens SET used_at=? WHERE token_hash=?").bind(t, h),
+    db.prepare("INSERT INTO users (id,business_id,normalized_login,password_hash,display_name,created_at) VALUES (?,?,?,?,?,?)").bind(id, s.business_id, i.login, await hashPassword(i.password), i.displayName, t),
+    db.prepare("INSERT INTO user_business_roles (business_id,user_id,role_id) VALUES (?,?,?)").bind(s.business_id, id, s.role_id),
+    await startSession(c, id, 1),
+    db.prepare("INSERT INTO audit_logs (id,business_id,actor_id,action,target_type,target_id,request_id,created_at) VALUES (?,?,?,?,?,?,?,?)").bind(uid(), s.business_id, id, "auth.setup", "user", id, c.var.requestId, t),
+  ]);
+  return c.json({ data: { ok: true } }, 201);
 });
 
 export const auth = new Hono<AppEnv>()

@@ -592,4 +592,12 @@ export const si: Record<string, string> = {
   "Scan or search a product, then choose how many labels to print": "භාණ්ඩයක් scan කරලා හෝ හොයලා, ලේබල් කීයක් ඕනද දාන්න",
   "In the print window choose the label printer, the same label size, margins None and scale 100%.": "Print window එකේ label printer එක, මේ ලේබල් ප්‍රමාණයම, margins None සහ scale 100% තෝරන්න.",
   "Printed size is smaller than this preview": "මුද්‍රණය වෙන්නේ මේ පෙරදසුනට වඩා කුඩාවට",
+  "Create the owner account": "හිමිකරුගේ ගිණුම හදන්න",
+  "Choose your own username and password. This link works only once.": "ඔබේම පරිශීලක නාමයක් සහ මුරපදයක් දාන්න. මේ link එක වැඩ කරන්නේ එක පාරයි.",
+  "Password again": "මුරපදය නැවත",
+  "The passwords are not the same": "මුරපද දෙක සමාන නැහැ",
+  "Create account": "ගිණුම හදන්න",
+  "This setup link is not valid or has ended": "මේ setup link එක වැරදියි හෝ කල් ඉකුත් වෙලා",
+  "This link was already used. Sign in instead": "මේ link එක දැනටමත් භාවිත කරලා. පිවිසෙන්න",
+  "The backup is too large for this storage. Connect an R2 bucket": "Backup එක මේ ගබඩාවට ලොකු වැඩියි. R2 bucket එකක් සම්බන්ධ කරන්න",
 };

@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import type { z } from "zod";
 import type { Permission } from "@vj/domain";
 
-export interface Bindings { DB: D1Database; ASSETS_BUCKET: R2Bucket; ENVIRONMENT: string; ALLOWED_ORIGINS: string }
+export interface Bindings { DB: D1Database; ASSETS_BUCKET?: R2Bucket; ENVIRONMENT: string; ALLOWED_ORIGINS: string }
 export interface BranchAccess { id: string; code: string; name: string; active: boolean; perms: Set<string>; maxDiscountBp: number; roleName: string }
 export interface Actor { id: string; businessId: string; login: string; displayName: string; tokenHash: string; businessPerms: Set<string>; isOwner: boolean; roleName: string | null; branches: Map<string, BranchAccess> }
 export type AppEnv = { Bindings: Bindings; Variables: { user: Actor; requestId: string } };
@@ -51,7 +51,7 @@ const KNOWN: Record<string, [number, string]> = {
   CREDIT_LIMIT: [409, "This goes over the customer's credit limit"], OVERPAYMENT: [409, "The amount is more than the customer owes"],
   SHIFT_CLOSED: [409, "This shift is closed. Open a shift first"], RETURN_CONFLICT: [409, "Another return was just made on this bill. Reload it"],
   RETURN_EXCEEDS_SALE: [409, "More items than were sold"], BRANCH_INACTIVE: [409, "This branch is not active"], NOT_A_STOCK_ITEM: [422, "Services have no stock"],
-  IMMUTABLE_RECORD: [409, "Posted records cannot be changed"], SALE_UNBALANCED: [500, "The bill did not balance, so nothing was saved"], LAST_OWNER: [409, "At least one active owner is needed"],
+  SETUP_USED: [409, "This link was already used. Sign in instead"], IMMUTABLE_RECORD: [409, "Posted records cannot be changed"], SALE_UNBALANCED: [500, "The bill did not balance, so nothing was saved"], LAST_OWNER: [409, "At least one active owner is needed"],
 };
 export function dbError(e: unknown): ApiError {
   if (e instanceof ApiError) return e;
@@ -116,4 +116,21 @@ export function range(c: Ctx, today: string) {
   const to = ok(c.req.query("to")) ?? today, from = ok(c.req.query("from")) ?? to;
   if (from > to || Date.parse(to) - Date.parse(from) > 800 * 86400000) throw new ApiError(422, "BAD_RANGE", "Choose a valid date range of up to two years");
   return { from, to };
+}
+
+/** Private files: R2 when a bucket is connected, otherwise 1 MB pieces in D1. */
+const CHUNK = 1_000_000;
+export async function putFile(env: Bindings, key: string, data: Uint8Array, contentType: string) {
+  if (env.ASSETS_BUCKET) { await env.ASSETS_BUCKET.put(key, data, { httpMetadata: { contentType } }); return; }
+  const n = Math.ceil(data.length / CHUNK);
+  if (n > 20) throw new ApiError(507, "FILE_TOO_LARGE", "The backup is too large for this storage. Connect an R2 bucket");
+  await env.DB.batch(Array.from({ length: n }, (_, k) => env.DB.prepare("INSERT INTO file_chunks (key, n, body) VALUES (?,?,?)").bind(key, k, data.slice(k * CHUNK, (k + 1) * CHUNK).buffer)));
+}
+export async function getFile(env: Bindings, key: string): Promise<Uint8Array | null> {
+  if (env.ASSETS_BUCKET) { const o = await env.ASSETS_BUCKET.get(key); return o && new Uint8Array(await o.arrayBuffer()); }
+  const { results } = await env.DB.prepare("SELECT body FROM file_chunks WHERE key=? ORDER BY n").bind(key).all<{ body: number[] }>();
+  if (!results.length) return null;
+  const parts = results.map((r) => Uint8Array.from(r.body)), out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
+  let at = 0; for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
 }

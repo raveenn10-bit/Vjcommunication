@@ -26,6 +26,14 @@ const NAV: [string, Item[]][] = [
 ];
 const SaleDetail = L(sale, "SalePage"), CustomerDetail = L(cust, "CustomerPage");
 
+/** The token is after #, so it is never sent in a page address or saved in server logs. */
+function Setup({ token }: { token: string }) {
+  const { t, refresh } = useSession(), [f, setF] = useState({ displayName: "", login: "", password: "", again: "" }), differ = !!f.again && f.again !== f.password;
+  const s = useAction(async () => { await api("POST", "/auth/setup", { token, displayName: f.displayName, login: f.login, password: f.password }); history.replaceState(null, "", "/"); await refresh(); });
+  return <main className="grid min-h-dvh place-content-center p-6"><form className="grid w-[min(24rem,calc(100vw-48px))] gap-4" onSubmit={(e) => { e.preventDefault(); if (!differ) void s.run(); }}><img src="/logo.png" alt="VJ Communication And Book Shop" className="mx-auto w-48 rounded-xl bg-white p-3" /><h1 className="text-2xl font-semibold">{t("Create the owner account")}</h1><p className="text-mute">{t("Choose your own username and password. This link works only once.")}</p><Alert error={s.error} />
+    <Text autoFocus required label={t("Name")} value={f.displayName} onValue={(displayName) => setF({ ...f, displayName })} error={s.fields.displayName} /><Text required autoComplete="username" autoCapitalize="none" spellCheck={false} label={t("Username")} value={f.login} onValue={(login) => setF({ ...f, login })} error={s.fields.login} /><Text required type="password" autoComplete="new-password" label={t("Password")} hint="Use at least 10 characters" value={f.password} onValue={(password) => setF({ ...f, password })} error={s.fields.password} /><Text required type="password" autoComplete="new-password" label={t("Password again")} value={f.again} onValue={(again) => setF({ ...f, again })} error={differ ? "The passwords are not the same" : undefined} />
+    <Button kind="primary" type="submit" busy={s.busy} disabled={differ} className="min-h-12">{t("Create account")}</Button></form></main>;
+}
 function Login() {
   const { t, lang, setLang, refresh } = useSession(), [login, setLogin] = useState(""), [pw, setPw] = useState(""), [help, setHelp] = useState(false);
   const s = useAction(async () => { await api("POST", "/auth/login", { login, password: pw }); await refresh(); });
@@ -57,7 +65,7 @@ class Oops extends Component<{ children: ReactNode }, { bad: boolean }> {
   static getDerivedStateFromError() { return { bad: true }; }
   render() { return this.state.bad ? <div className="grid justify-items-center gap-3 p-10"><p>This page could not be shown. / මේ පිටුව පෙන්වන්න බැරි වුණා.</p><Button onClick={() => location.reload()}>Reload</Button></div> : this.props.children; }
 }
-const Root = () => { const { me } = useSession(); return me === undefined ? <Loading /> : me ? <Shell /> : <Login />; };
+const Root = () => { const { me } = useSession(); return me === undefined ? <Loading /> : me ? <Shell /> : location.pathname === "/setup" && location.hash.length > 20 ? <Setup token={location.hash.slice(1)} /> : <Login />; };
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 10_000, retry: (n, e: any) => n < 2 && (e.status === 0 || e.status >= 500) } } });
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={qc}><SessionProvider><ToastProvider><BrowserRouter><Root /></BrowserRouter></ToastProvider></SessionProvider></QueryClientProvider>);
 if ("serviceWorker" in navigator && import.meta.env.PROD) void navigator.serviceWorker.register("/sw.js");

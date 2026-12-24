@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { BranchInput, BusinessInput, RoleInput, RolesInput, StaffInput, StaffPatch, TemplateInput } from "@vj/contracts";
 import { PERMISSIONS } from "@vj/domain";
-import { ApiError, audit, body, dbError, needBusiness, now, page, paged, run, sha256, uid, type Actor, type AppEnv, type Ctx, type Row } from "./lib";
+import { ApiError, audit, body, dbError, getFile, needBusiness, now, page, paged, putFile, run, sha256, uid, type Actor, type AppEnv, type Ctx, type Row } from "./lib";
 import { hashPassword } from "./auth";
 
 const owners = "(SELECT COUNT(*) FROM users u JOIN user_business_roles x ON x.user_id=u.id JOIN roles r ON r.id=x.role_id WHERE u.business_id=? AND u.active=1 AND r.name='Owner' AND r.reserved=1)";
@@ -136,14 +136,14 @@ export const admin = new Hono<AppEnv>()
     const mime = SIGNATURES.find(([, sig]) => sig.every((x, k) => b[k] === x))?.[0];
     if (!mime) throw new ApiError(422, "FILE_TYPE", "Use a PNG or JPEG image");
     const id = uid(), key = `${u.businessId}/logo/${id}`;
-    await c.env.ASSETS_BUCKET.put(key, buf, { httpMetadata: { contentType: mime } });
+    await putFile(c.env, key, b, mime);
     await run(c, [c.env.DB.prepare("INSERT INTO assets (id,business_id,r2_key,purpose,mime,byte_size,sha256,created_at) VALUES (?,?,?,'logo',?,?,?,?)").bind(id, u.businessId, key, mime, b.length, await sha256(buf), now()), audit(c, "asset.upload", "asset", id, { mime, bytes: b.length })]);
     return c.json({ data: { id } }, 201);
   })
   .get("/assets/:id", async (c) => {
-    const a = await c.env.DB.prepare("SELECT r2_key, mime FROM assets WHERE id=? AND business_id=?").bind(c.req.param("id"), c.var.user.businessId).first<Row>(), o = a && (await c.env.ASSETS_BUCKET.get(a.r2_key));
+    const a = await c.env.DB.prepare("SELECT r2_key, mime FROM assets WHERE id=? AND business_id=?").bind(c.req.param("id"), c.var.user.businessId).first<Row>(), o = a && (await getFile(c.env, a.r2_key));
     if (!o) throw new ApiError(404, "NOT_FOUND", "Image not found");
-    return c.body(await o.arrayBuffer(), 200, { "Content-Type": a!.mime, "Content-Disposition": "inline" });
+    return c.body(o.buffer as ArrayBuffer, 200, { "Content-Type": a!.mime, "Content-Disposition": "inline" });
   })
 
   .get("/audit-logs", async (c) => {
@@ -157,14 +157,16 @@ export const admin = new Hono<AppEnv>()
     // One batch is one transaction, so every table is read at the same moment. Password hashes and sessions are left out.
     const res = await db.batch<Row>([...TABLES.map((x) => db.prepare(`SELECT * FROM ${x}`)), db.prepare("SELECT id, business_id, normalized_login, display_name, active, created_at FROM users")]);
     const names = [...TABLES, "users"], tables = Object.fromEntries(names.map((x, k) => [x, res[k]!.results])), counts = Object.fromEntries(names.map((x, k) => [x, res[k]!.results.length]));
-    const json = JSON.stringify({ format: "vj-pos-backup", version: 1, createdAt: t, counts, tables }), key = `${u.businessId}/backups/${id}.json`, sum = await sha256(json);
-    await c.env.ASSETS_BUCKET.put(key, json, { httpMetadata: { contentType: "application/json" } });
-    await run(c, [db.prepare("INSERT INTO backup_records (id,business_id,r2_key,checksum,row_counts_json,byte_size,created_by,created_at) VALUES (?,?,?,?,?,?,?,?)").bind(id, u.businessId, key, sum, JSON.stringify(counts), json.length, u.id, t), audit(c, "backup.export", "backup", id, { checksum: sum })]);
+    const json = JSON.stringify({ format: "vj-pos-backup", version: 1, createdAt: t, counts, tables }), key = `${u.businessId}/backups/${id}.json`, bytes = new TextEncoder().encode(json), sum = await sha256(json);
+    // Without R2 only the newest copy is kept, so that backups do not fill the database.
+    if (!c.env.ASSETS_BUCKET) await db.batch([db.prepare("DELETE FROM file_chunks WHERE key IN (SELECT r2_key FROM backup_records WHERE business_id=?)").bind(u.businessId), db.prepare("DELETE FROM backup_records WHERE business_id=?").bind(u.businessId)]);
+    await putFile(c.env, key, bytes, "application/json");
+    await run(c, [db.prepare("INSERT INTO backup_records (id,business_id,r2_key,checksum,row_counts_json,byte_size,created_by,created_at) VALUES (?,?,?,?,?,?,?,?)").bind(id, u.businessId, key, sum, JSON.stringify(counts), bytes.length, u.id, t), audit(c, "backup.export", "backup", id, { checksum: sum })]);
     return c.json({ data: { id, checksum: sum, counts } }, 201);
   })
   .get("/backups/:id", async (c) => {
-    const u = needBusiness(c, "backup.export"), r = await c.env.DB.prepare("SELECT r2_key, created_at FROM backup_records WHERE id=? AND business_id=?").bind(c.req.param("id"), u.businessId).first<Row>(), o = r && (await c.env.ASSETS_BUCKET.get(r.r2_key));
+    const u = needBusiness(c, "backup.export"), r = await c.env.DB.prepare("SELECT r2_key, created_at FROM backup_records WHERE id=? AND business_id=?").bind(c.req.param("id"), u.businessId).first<Row>(), o = r && (await getFile(c.env, r.r2_key));
     if (!o) throw new ApiError(404, "NOT_FOUND", "Backup not found");
     await run(c, [audit(c, "backup.download", "backup", c.req.param("id"))]);
-    return c.body(await o.arrayBuffer(), 200, { "Content-Type": "application/json", "Content-Disposition": `attachment; filename="vj-backup-${r!.created_at.slice(0, 10)}.json"` });
+    return c.body(o.buffer as ArrayBuffer, 200, { "Content-Type": "application/json", "Content-Disposition": `attachment; filename="vj-backup-${r!.created_at.slice(0, 10)}.json"` });
   });

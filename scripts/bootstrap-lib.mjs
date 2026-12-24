@@ -11,8 +11,9 @@ const MANAGER = ["sales.create", "sales.read", "sales.reprint", "sales.discount"
 const CASHIER = ["sales.create", "sales.reprint", "inventory.read", "customers.manage"];
 export const RECEIPT = { paper: "80", language: "en", align: "center", fontSize: 12, lineGap: 2, showLogo: true, showAddress: true, showPhone: true, showCashier: true, showCustomer: true, showSku: false, showBarcode: true, headerText: "", footerText: "Thank you!" };
 
-export function bootstrap({ businessName, ownerLogin, ownerName, ownerPassword, ids = {} }) {
-  if (ownerPassword.length < 10) throw new Error("The owner password needs at least 10 characters");
+export function bootstrap({ businessName, ownerLogin, ownerName, ownerPassword, setupTokenHash, ids = {} }) {
+  // With setupTokenHash no owner is created; the owner makes the account from the one-time link.
+  if (!setupTokenHash && ownerPassword.length < 10) throw new Error("The owner password needs at least 10 characters");
   const t = new Date().toISOString(), id = { biz: randomUUID(), owner: randomUUID(), rOwner: randomUUID(), rManager: randomUUID(), rCashier: randomUUID(), tpl: randomUUID(), tv: randomUUID(), ...ids };
   const role = (rid, name, reserved, bp) => insert("roles", { id: rid, business_id: id.biz, name, reserved, max_discount_bp: bp });
   const sql = [
@@ -21,8 +22,10 @@ export function bootstrap({ businessName, ownerLogin, ownerName, ownerPassword, 
     `INSERT INTO role_permissions (role_id, permission_code) SELECT ${q(id.rOwner)}, code FROM permissions;`,
     `INSERT INTO role_permissions (role_id, permission_code) SELECT ${q(id.rManager)}, code FROM permissions WHERE code IN (${MANAGER.map(q)});`,
     `INSERT INTO role_permissions (role_id, permission_code) SELECT ${q(id.rCashier)}, code FROM permissions WHERE code IN (${CASHIER.map(q)});`,
-    insert("users", { id: id.owner, business_id: id.biz, normalized_login: ownerLogin.toLowerCase(), password_hash: hashPassword(ownerPassword), display_name: ownerName, created_at: t }),
-    insert("user_business_roles", { business_id: id.biz, user_id: id.owner, role_id: id.rOwner }),
+    ...(setupTokenHash ? [insert("setup_tokens", { token_hash: setupTokenHash, business_id: id.biz, role_id: id.rOwner, expires_at: new Date(Date.now() + 7 * 86400000).toISOString() })] : [
+      insert("users", { id: id.owner, business_id: id.biz, normalized_login: ownerLogin.toLowerCase(), password_hash: hashPassword(ownerPassword), display_name: ownerName, created_at: t }),
+      insert("user_business_roles", { business_id: id.biz, user_id: id.owner, role_id: id.rOwner }),
+    ]),
     insert("invoice_templates", { id: id.tpl, business_id: id.biz, name: "Main receipt" }),
     insert("invoice_template_versions", { id: id.tv, template_id: id.tpl, version: 1, config_json: JSON.stringify(RECEIPT), created_by: id.owner, created_at: t }),
     `UPDATE invoice_templates SET active_version_id=${q(id.tv)} WHERE id=${q(id.tpl)};`,

@@ -272,6 +272,22 @@ describe("security", () => {
     for (let k = 0; k < 4; k++) await S.login("cashier2", "wrong-password");
     expect((await S.login("cashier2")).status).toBe(429);
   });
+  it("a setup link makes one owner, once", async () => {
+    const T = "t".repeat(40), hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(T)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    await S.db.batch([S.db.prepare("INSERT INTO roles (id,business_id,name,reserved) VALUES ('rNew','biz','Fresh owner',1)"), S.db.prepare("INSERT INTO setup_tokens (token_hash,business_id,role_id,expires_at) VALUES (?,'biz','rNew','2999-01-01')").bind(hash)]);
+    const go = (login: string, token = T) => S.client("")("POST", "/auth/setup", { token, login, displayName: "N", password: PW });
+    expect((await go("wrong", "x".repeat(40))).status).toBe(403);
+    expect((await Promise.all([go("first"), go("second")])).map((r) => r.status).sort()).toEqual([201, 409]);
+    expect((await go("third")).error.code).toBe("SETUP_USED");
+  });
+  it("stores files in D1 when there is no bucket", async () => {
+    const saved = S.env.ASSETS_BUCKET; S.env.ASSETS_BUCKET = undefined;
+    try {
+      const png = new Uint8Array(999_000).map((_, k) => k % 251); png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      const r = await owner("POST", "/assets", png); expect(r.status).toBe(201); expect((await owner("GET", `/assets/${r.data.id}`)).status).toBe(200);
+      const b = await owner("POST", "/backups/export", {}), f = await owner("GET", `/backups/${b.data.id}`); expect(JSON.parse(f.text).tables.sales.length).toBe(b.data.counts.sales);
+    } finally { S.env.ASSETS_BUCKET = saved; }
+  });
   it("accepts only real PNG or JPEG logos", async () => {
     expect((await owner("POST", "/assets", new TextEncoder().encode("<svg onload=alert(1)>"))).error.code).toBe("FILE_TYPE");
     const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]), r = await owner("POST", "/assets", png);
