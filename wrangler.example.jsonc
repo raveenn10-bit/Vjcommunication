@@ -1,0 +1,11 @@
+{
+  // TEMPLATE for a future, separately approved deployment. Copy to wrangler.jsonc and replace every REPLACE_ value.
+  "name": "REPLACE_WORKER_NAME",
+  "main": "apps/api/src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "apps/web/dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "REPLACE_DB_NAME", "database_id": "REPLACE_DB_ID", "migrations_dir": "packages/db/migrations" }],
+  "r2_buckets": [{ "binding": "ASSETS_BUCKET", "bucket_name": "REPLACE_BUCKET_NAME" }],
+  "vars": { "ENVIRONMENT": "production", "ALLOWED_ORIGINS": "https://REPLACE_DOMAIN" },
+  "observability": { "enabled": true }
+}

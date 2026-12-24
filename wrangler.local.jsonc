@@ -1,0 +1,11 @@
+{
+  // LOCAL ONLY. Emulated by Miniflare on this computer; the IDs are not real and nothing here touches a Cloudflare account.
+  "name": "vj-pos-local",
+  "send_metrics": false,
+  "main": "apps/api/src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "apps/web/dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "vj-pos-local", "database_id": "local-only", "migrations_dir": "packages/db/migrations" }],
+  "r2_buckets": [{ "binding": "ASSETS_BUCKET", "bucket_name": "vj-pos-local" }],
+  "vars": { "ENVIRONMENT": "local", "ALLOWED_ORIGINS": "http://localhost:8787,http://127.0.0.1:8787,http://localhost:5173" }
+}

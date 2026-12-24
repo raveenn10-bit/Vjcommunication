@@ -1,0 +1,32 @@
+# User guide
+
+Change the language at the top right (සිං / EN).
+
+## Cashier
+1. **Sell (විකුණන්න)**: choose **Open shift** and enter the cash in the drawer.
+2. Scan, or type a name and press Enter. Change the quantity in the bill.
+3. **Pay (ගෙවන්න)**: enter the cash received. For card or bank, enter the slip number after the machine approves. **Split** mixes methods.
+4. Print the receipt. If printing fails, the bill is still saved: use **Reprint**.
+5. **Shifts and cash > Close shift**: count the drawer first, then enter the amount.
+
+| Key | Action | Key | Action |
+|---|---|---|---|
+| F2 | Search | F8 | Discount, if allowed |
+| F4 | Customer | F9 | Pay |
+| F6 | Hold or open held bills | F10 | Reprint last bill |
+
+**If the internet fails while saving,** the screen says it is checking the last bill. Wait for it. Do not take the money again.
+
+## Owner
+- **Products**: set the price, cost, barcodes and packs. **Import products** adds many from a CSV file.
+- **Stock > Adjust** corrects a count. **Purchases > Receive stock** adds supplier deliveries and their cost.
+- **Customers**: set a credit limit first; then the cashier can choose Credit.
+- **Bills > open a bill > Return items** takes goods back.
+- **Staff**: add people, choose their role in each branch, or set a new password.
+- **Receipt design**: choose the paper size and test print before **Save and use**.
+
+## Printer
+Install the printer's own driver. In the print window choose that printer, margins **None**, scale **100%**, and turn off headers and footers. The system cannot open a cash drawer or print without the print window.
+
+## Phone
+Android: browser menu > Install app. iPhone: Share > Add to Home Screen.

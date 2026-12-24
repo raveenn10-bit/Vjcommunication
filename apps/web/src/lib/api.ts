@@ -1,0 +1,48 @@
+import { useCallback, useRef, useState } from "react";
+
+export class ApiFail extends Error {
+  constructor(public status: number, public code: string, message: string, public extra: any = {}) { super(message); }
+  /** The server may or may not have finished: the same key must be used again. */
+  get uncertain() { return this.status === 0 || this.status >= 500; }
+}
+export const newKey = () => crypto.randomUUID();
+export async function api<T = any>(method: string, path: string, body?: unknown, key?: string): Promise<{ data: T; meta?: any }> {
+  let r: Response;
+  try {
+    r = await fetch(`/api/v1${path}`, { method, credentials: "same-origin", cache: "no-store", headers: { "X-VJ-Client": "1", ...(body !== undefined && !(body instanceof Blob) ? { "Content-Type": "application/json" } : {}), ...(method === "POST" ? { "Idempotency-Key": key ?? newKey() } : {}) }, body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body) });
+  } catch { throw new ApiFail(0, "OFFLINE", "No connection to the server"); }
+  const j: any = await r.json().catch(() => null);
+  if (!r.ok || !j) {
+    if (r.status === 401 && path !== "/auth/login") window.dispatchEvent(new Event("vj:signed-out"));
+    const { code = "SERVER", message = "The server did not answer", ...extra } = j?.error ?? {};
+    throw new ApiFail(r.ok ? 502 : r.status, code, message, extra);
+  }
+  return j;
+}
+export const get = async <T = any>(path: string) => (await api<T>("GET", path)).data;
+export const qs = (o: Record<string, string | number | undefined | null | false>) => { const s = new URLSearchParams(); for (const [k, v] of Object.entries(o)) if (v) s.set(k, String(v)); const t = s.toString(); return t ? `?${t}` : ""; };
+
+/** Runs one save at a time. The idempotency key stays the same until the server gives a definite answer. */
+export function useAction<A extends unknown[]>(fn: (key: string, ...a: A) => Promise<unknown>) {
+  const [busy, setBusy] = useState(false), [error, setError] = useState<ApiFail | null>(null), key = useRef(newKey()), lock = useRef(false);
+  const f = useRef(fn); f.current = fn;
+  const run = useCallback(async (...a: A) => {
+    if (lock.current) return;
+    lock.current = true; setBusy(true); setError(null);
+    try { await f.current(key.current, ...a); key.current = newKey(); }
+    catch (e) { const x = e instanceof ApiFail ? e : new ApiFail(0, "CLIENT", (e as Error).message); if (!x.uncertain) key.current = newKey(); setError(x); }
+    finally { lock.current = false; setBusy(false); }
+  }, []);
+  return { run, busy, error, setError, fields: (error?.extra.fieldErrors ?? {}) as Record<string, string> };
+}
+export async function download(path: string) {
+  const r = await fetch(`/api/v1${path}`, { credentials: "same-origin" });
+  if (!r.ok) { const j: any = await r.json().catch(() => null); throw new ApiFail(r.status, "DOWNLOAD", j?.error?.message ?? "The file could not be downloaded"); }
+  const a = document.createElement("a"), url = URL.createObjectURL(await r.blob());
+  a.href = url; a.download = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ?? "download"; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+export const store = {
+  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string | null) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* storage is optional */ } },
+};

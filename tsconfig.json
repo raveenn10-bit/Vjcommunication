@@ -1,0 +1,10 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "lib": ["ES2022", "DOM", "DOM.Iterable"], "module": "ESNext", "moduleResolution": "bundler",
+    "jsx": "react-jsx", "strict": true, "noUncheckedIndexedAccess": true, "noUnusedLocals": true, "noUnusedParameters": true,
+    "skipLibCheck": true, "noEmit": true, "isolatedModules": true, "resolveJsonModule": true,
+    "types": ["@cloudflare/workers-types", "node", "vite/client"]
+  },
+  "include": ["apps", "packages", "tests", "*.ts"],
+  "exclude": ["**/node_modules", "**/dist"]
+}

@@ -1,0 +1,44 @@
+@import "tailwindcss";
+@theme {
+  --font-sans: "Inter Variable", "Noto Sans Sinhala Variable", system-ui, sans-serif;
+  --color-navy: #14243d; --color-navy-2: #1e3453; --color-brand: #2563eb; --color-brand-ink: #1d4ed8; --color-brand-soft: #e8effd;
+  --color-canvas: #f5f7fa; --color-line: #dde3eb; --color-field: #7b8798; --color-ink: #16202e; --color-mute: #56637a;
+  --color-good: #15803d; --color-good-soft: #e5f5ea; --color-bad: #c81e1e; --color-bad-soft: #fdeaea; --color-warn: #92500a; --color-warn-soft: #fdf1dc;
+}
+@layer base {
+  html, body, #root { height: 100%; }
+  body { @apply bg-canvas text-ink font-sans text-sm antialiased; }
+  button, select, [role="button"], summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+  dialog { margin: auto; color: inherit; }
+  dialog::backdrop { background: rgb(20 36 61 / 0.5); }
+  h1, h2, h3 { text-wrap: balance; }
+}
+@utility num { font-variant-numeric: tabular-nums; }
+@utility field { @apply w-full min-h-11 rounded-lg border border-field bg-white px-3 text-base sm:text-sm placeholder:text-mute disabled:bg-canvas disabled:text-mute aria-invalid:border-bad; }
+@utility panel { @apply min-w-0 rounded-xl border border-line bg-white; }
+
+/* Tables turn into labelled cards on phones. */
+@media (max-width: 639px) {
+  .cards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cards, .cards tbody, .cards tr, .cards td { display: block; width: 100%; text-align: left; }
+  .cards tr { padding: 10px 16px; border-bottom: 1px solid var(--color-line); }
+  .cards td { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; text-align: right; overflow-wrap: anywhere; }
+  .cards td::before { content: attr(data-label); color: var(--color-mute); text-align: left; flex-shrink: 0; }
+  .cards td:first-child { font-weight: 600; text-align: left; }
+  .cards td:first-child::before, .cards td:empty { display: none; }
+}
+dialog[open] { animation: rise 160ms ease-out; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+
+.receipt { color: #000; background: #fff; font-family: var(--font-sans); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.receipt hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
+#print-root { display: none; }
+@media print {
+  body { background: #fff; }
+  #root, dialog { display: none !important; }
+  #print-root { display: block; }
+  .receipt tr, .receipt .keep { break-inside: avoid; }
+}

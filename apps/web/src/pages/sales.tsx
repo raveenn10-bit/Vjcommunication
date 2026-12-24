@@ -1,0 +1,34 @@
+import { businessDate, formatLKR } from "@vj/domain";
+import { useQueryClient } from "@tanstack/react-query";
+import { Printer, Undo2 } from "lucide-react";
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router";
+import { METHOD, printSale, Receipt, type Sale } from "../components/receipt";
+import { Alert, Badge, Button, Check, Dialog, List, Load, Money, Page, Pick, Search, Table, Text, useGet, useToast, when } from "../components/ui";
+import { api, qs, useAction } from "../lib/api";
+import { useSession } from "../lib/session";
+
+export function Sales() {
+  const { t, branchId, lang } = useSession(), nav = useNavigate(), today = businessDate(), [q, setQ] = useState(""), [from, setFrom] = useState(today), [to, setTo] = useState(today);
+  return <Page title={t("Bills")}><div className="panel"><div className="flex flex-wrap items-end gap-3 p-3"><Search label={t("Bill number or customer")} value={q} onValue={setQ} /><Text type="date" label={t("From")} value={from} onValue={setFrom} /><Text type="date" label={t("To")} value={to} onValue={setTo} /></div>
+    <List<any> k="sales" path={`/sales${qs({ q, branchId, from: q ? "" : from, to: q ? "" : to })}`} caption={t("Bills")} empty={t("No bills for these dates")} onRow={(r) => nav(`/sales/${r.id}`)} cols={[{ label: t("Bill no"), cell: (r) => <span className="num">{r.invoiceNo}</span> }, { label: t("Time"), cell: (r) => when(r.committedAt, lang) }, { label: t("Branch"), cell: (r) => r.branchName }, { label: t("Cashier"), cell: (r) => r.cashier }, { label: t("Customer"), cell: (r) => r.customer ?? "" }, { label: t("Payment"), cell: (r) => r.methods.split(",").map((m: string) => t(METHOD[m]!)).join(", ") }, { label: t("Returned"), right: true, cell: (r) => (r.returnedMinor ? <Badge tone="warn">{formatLKR(r.returnedMinor)}</Badge> : "") }, { label: t("Total"), right: true, cell: (r) => <Money v={r.totalMinor} className="font-semibold" /> }]} /></div></Page>;
+}
+export function SalePage() {
+  const { t, can, lang } = useSession(), { id = "" } = useParams(), q = useGet<Sale>("sales", `/sales/${id}`), [ret, setRet] = useState(false);
+  const print = useAction(async () => { await printSale((await api<Sale>("POST", `/sales/${id}/reprint`, {})).data, true); });
+  return <Load q={q}>{(s) => <Page title={`${t("Bill")} ${s.invoiceNo}`} actions={<>{can("sales.reprint", s.branchId) && <Button busy={print.busy} onClick={() => print.run()}><Printer className="size-4" aria-hidden />{t("Reprint")}</Button>}{can("returns.approve", s.branchId) && s.returnStatus !== "FULL" && <Button onClick={() => setRet(true)}><Undo2 className="size-4" aria-hidden />{t("Return items")}</Button>}</>}>
+    <Alert error={print.error} /><div className="grid items-start gap-4 max-lg:grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_auto]"><div className="grid gap-4">
+      <div className="panel"><Table caption={t("Items")} empty="" rows={s.items} cols={[{ label: t("Item"), cell: (r) => (lang === "si" && r.nameSi) || r.nameEn }, { label: t("Quantity"), right: true, cell: (r) => <span className="num">{r.quantity} {r.unitLabel}{r.returnedQty > 0 && <> <Badge tone="warn">{t("Returned")} {r.returnedQty}</Badge></>}</span> }, { label: t("Price"), right: true, cell: (r) => <Money v={r.priceMinor} /> }, { label: t("Discount"), right: true, cell: (r) => (r.discountMinor ? <Money v={r.discountMinor} /> : "") }, ...(s.items[0] && "cogsMinor" in s.items[0] ? [{ label: t("Cost"), right: true, cell: (r: Sale["items"][number]) => <Money v={r.cogsMinor} /> }] : []), { label: t("Amount"), right: true, cell: (r) => <Money v={r.netMinor} className="font-semibold" /> }]} /></div>
+      <div className="panel grid gap-2 p-4">{s.payments.map((p) => <div key={p.method} className="flex justify-between"><span>{t(METHOD[p.method]!)} <span className="text-mute">{p.reference}</span></span><Money v={p.appliedMinor} /></div>)}<div className="flex justify-between border-t border-line pt-2 text-base font-semibold"><span>{t("Total")}</span><Money v={s.totalMinor} /></div></div>
+      {s.returns.map((r) => <div key={r.id} className="panel grid gap-1 p-4"><div className="flex justify-between font-semibold"><span>{t("Return")} {r.returnNo}</span><Money v={-r.totalMinor} /></div><p className="text-mute">{when(r.createdAt, lang)} · {r.reason}</p><p>{r.refunds.map((f) => `${t(METHOD[f.method]!)} ${formatLKR(f.amountMinor)}`).join(" · ")}</p></div>)}</div>
+      <div className="panel overflow-x-auto p-4"><Receipt sale={s} /></div></div>{ret && <Return s={s} onClose={() => setRet(false)} />}</Page>}</Load>;
+}
+function Return({ s, onClose }: { s: Sale; onClose: () => void }) {
+  const { t } = useSession(), qc = useQueryClient(), toast = useToast(), [rows, setRows] = useState<Record<string, { q: number; ok: boolean }>>({}), [reason, setReason] = useState(""), [method, setMethod] = useState("cash"), [ref, setRef] = useState("");
+  const items = Object.entries(rows).filter(([, r]) => r.q > 0).map(([saleItemId, r]) => ({ saleItemId, quantity: r.q, restock: r.ok }));
+  const a = useAction(async (key) => { await api("POST", `/sales/${s.id}/returns`, { reason, refundMethod: method, reference: ref, items }, key); for (const k of ["sales", "products", "shift", "dashboard", "statement"]) void qc.invalidateQueries({ queryKey: [k] }); toast(t("Return saved")); onClose(); });
+  return <Dialog wide title={`${t("Return items")}: ${s.invoiceNo}`} onClose={onClose} foot={<Button kind="primary" busy={a.busy} disabled={!items.length || !reason.trim()} onClick={() => a.run()}>{t("Save return")}</Button>}><div className="grid gap-4"><Alert error={a.error} />
+    <ul className="grid gap-2">{s.items.map((i) => { const left = i.quantity - i.returnedQty, r = rows[i.id] ?? { q: 0, ok: i.kind === "STOCK" }; return <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3"><span className="min-w-40 flex-1"><span className="font-medium">{i.nameEn}</span><br /><span className="num text-mute">{t("Can return")}: {left} {i.unitLabel}</span></span>
+      <Pick label={t("Quantity")} value={String(r.q)} disabled={!left} onValue={(v) => setRows({ ...rows, [i.id]: { ...r, q: Number(v) } })}>{Array.from({ length: Math.min(left, 500) + 1 }, (_, n) => <option key={n} value={n}>{n}</option>)}</Pick>{i.kind === "STOCK" && <Check label={t("Put back in stock")} checked={r.ok} onChange={(ok) => setRows({ ...rows, [i.id]: { ...r, ok } })} />}</li>; })}</ul>
+    <Text label={t("Reason")} value={reason} onValue={setReason} maxLength={200} /><Pick label={t("Refund by")} hint="Unpaid credit on this bill is reduced first" value={method} onValue={setMethod}>{["cash", "card", "bank"].map((m) => <option key={m} value={m}>{t(METHOD[m]!)}</option>)}</Pick>{method !== "cash" && <Text label={t("Slip or reference number")} value={ref} onValue={setRef} />}</div></Dialog>;
+}
