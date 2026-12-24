@@ -9,8 +9,8 @@
   },
   "scripts": {
     "setup": "pnpm install && pnpm db:reset",
-    "db:migrate": "wrangler d1 migrations apply vj-pos-local --local -c wrangler.local.jsonc",
-    "db:seed": "node scripts/seed-local.mjs",
+    "db:migrate": "wrangler d1 migrations apply vj-pos-local --local -c wrangler.local.jsonc && wrangler d1 migrations apply vj-pos-local-demo --local -c wrangler.local.jsonc",
+    "db:seed": "node scripts/seed-local.mjs && node scripts/seed-local.mjs --local-demo",
     "db:reset": "node scripts/reset-local.mjs && pnpm db:migrate && pnpm db:seed",
     "demo:setup": "wrangler d1 migrations apply vj-pos-demo --remote --env demo && node scripts/seed-local.mjs --demo",
     "deploy:demo": "wrangler deploy --env demo",

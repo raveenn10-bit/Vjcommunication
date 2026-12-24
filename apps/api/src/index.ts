@@ -3,7 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import { admin } from "./admin";
 import { auth, publicAuth, requireUser } from "./auth";
 import { catalog } from "./catalog";
-import { ApiError, dbError, uid, type AppEnv } from "./lib";
+import { ApiError, dbError, pickDatabase, uid, type AppEnv, type Bindings } from "./lib";
 import { money } from "./money";
 import { reports } from "./reports";
 import { sales } from "./sales";
@@ -23,6 +23,8 @@ app.use("*", async (c, next) => {
   if (!["GET", "HEAD"].includes(c.req.method)) {
     const origin = c.req.header("Origin") ?? "";
     if (!c.env.ALLOWED_ORIGINS.split(",").includes(origin) || c.req.header("X-VJ-Client") !== "1") throw new ApiError(403, "BAD_ORIGIN", "This request was blocked");
+    // Another tab may have switched demo mode since this page loaded. Without this check a real bill could be saved as a demo bill.
+    if ((c.req.header("X-VJ-Mode") === "demo") !== !!c.env.DEMO_MODE && !/\/auth\/(login|setup)$/.test(c.req.path)) throw new ApiError(409, "MODE_CHANGED", "Demo mode was switched in another window. The page reloads now");
   }
   await next();
 });
@@ -36,4 +38,4 @@ app.onError((err, c) => {
   if (!(err instanceof ApiError)) console.error(c.var.requestId, err.message);
   return c.json({ error: { code: e.code, message: e.message, requestId: c.var.requestId, ...e.extra } }, e.status as 400);
 });
-export default app;
+export default { fetch: (req: Request, env: Bindings, ctx: ExecutionContext) => app.fetch(req, pickDatabase(req, env), ctx) };

@@ -7,7 +7,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { billText, WhatsApp } from "../components/actions";
 import { METHOD, printSale, type Sale } from "../components/receipt";
 import { Alert, Badge, Button, Check, cx, Dialog, Empty, Failed, Loading, Money, MoneyText, Text, useGet, useToast, when } from "../components/ui";
-import { api, ApiFail, get, newKey, qs, useAction } from "../lib/api";
+import { api, ApiFail, get, mode, newKey, qs, useAction } from "../lib/api";
 import { useSession } from "../lib/session";
 import { CustomerForm, type Customer } from "./customers";
 import { OpenShift } from "./cash";
@@ -15,8 +15,9 @@ import { OpenShift } from "./cash";
 export interface Product { id: string; sku: string; nameEn: string; nameSi: string; kind: "STOCK" | "SERVICE"; categoryId: string | null; categoryName: string | null; baseUnit: string; priceMinor: number; sellingMinor: number; branchPriceMinor: number | null; defaultCostMinor?: number | null; stockValueMinor?: number | null; stockQty: number | null; minQty: number; taxable: boolean; active: boolean; version: number; barcodes: string[]; units: { id: string; label: string; multiplier: number; sellingMinor: number }[] }
 interface Line { p: Product; unitId: string | null; qty: number; discount: number; price: number | null; reason: string }
 interface Pending { key: string; input: any; branchId: string }
-const PENDING = "vj_pending";
-const pending = { get: (): Pending | null => { try { return JSON.parse(sessionStorage.getItem(PENDING) ?? "null"); } catch { return null; } }, set: (p: Pending | null) => { try { if (p) sessionStorage.setItem(PENDING, JSON.stringify(p)); else sessionStorage.removeItem(PENDING); } catch { /* optional */ } } };
+// Demo and real bills waiting for an answer are kept apart.
+const PENDING = () => (mode.demo ? "vj_pending_demo" : "vj_pending");
+const pending = { get: (): Pending | null => { try { return JSON.parse(sessionStorage.getItem(PENDING()) ?? "null"); } catch { return null; } }, set: (p: Pending | null) => { try { if (p) sessionStorage.setItem(PENDING(), JSON.stringify(p)); else sessionStorage.removeItem(PENDING()); } catch { /* optional */ } } };
 const unitOf = (l: Line) => l.p.units.find((u) => u.id === l.unitId);
 const listPrice = (l: Line) => unitOf(l)?.sellingMinor ?? l.p.priceMinor;
 const toItem = (l: Line): CartItemT => ({ productId: l.p.id, unitId: l.unitId, quantity: l.qty, lineDiscountMinor: l.discount, overridePriceMinor: l.price, overrideReason: l.reason });

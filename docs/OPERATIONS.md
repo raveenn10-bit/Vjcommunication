@@ -6,6 +6,8 @@ Worker `vjcommunication` and D1 database `vj-pos`, in the shop's Cloudflare acco
 ## Demo
 `https://vj-pos-demo.vjcommunication.workers.dev` is a second Worker with its own D1 database, `vj-pos-demo`, and invented data. The automatic build deploys only the shop system; update the demo with `pnpm build && pnpm deploy:demo`. To start again with fresh data: delete the demo database, create an empty one, put its ID in `wrangler.jsonc` under `env.demo`, and run `pnpm demo:setup`. Its sign-ins are in the README and are public, so never enter real customer details there.
 
+The live system can also open this same demo database: an owner switches on **Demo** (`DEMO_DB` binding). A request carries either the real or the demo session, and the server picks one database for the whole request. **Apply every new migration to both databases.**
+
 ## Checklist for a new installation
 1. Choose the Cloudflare account. Check its present D1, Workers and R2 limits and prices.
 2. Create a new **staging** D1 database and private R2 bucket. Copy `wrangler.example.jsonc` to `wrangler.jsonc` and fill in the names, IDs and address.

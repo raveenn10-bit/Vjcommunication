@@ -30,6 +30,8 @@ Change the language at the top right (සිං / EN).
 - **Bills > open a bill**: **Edit bill** cancels it and opens the items as a new bill. **Cancel bill** returns everything. A saved bill is never rewritten; both steps stay in the history.
 - **WhatsApp** on a bill, statement or payment receipt opens WhatsApp with the message ready. You press Send.
 
+**Demo mode (owner)**: the **Demo** switch at the top opens sample data for training or showing the system. An orange bar and "NOT A REAL BILL" on receipts show that it is on. It uses a separate database, applies only to that device, and ends by itself after 12 hours. Turn it off before serving customers.
+
 ## Barcode labels
 **Inventory > Barcode labels** prints on 30 x 15 mm and 40 x 20 mm rolls (one label across).
 1. Choose the label size. Scan or search the products and enter how many labels each needs. From a purchase, **Print barcode labels** fills this in for you.

@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { MessageCircle, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { si } from "../lib/si";
-import { api, useAction } from "../lib/api";
+import { api, mode, useAction } from "../lib/api";
 import { useSession } from "../lib/session";
 import { METHOD, type Sale } from "./receipt";
 import { Alert, Button, Dialog, Text, useToast } from "./ui";
@@ -18,7 +18,7 @@ export function DeleteButton({ path, name, keys, onDone }: { path: string; name:
 export const waNumber = (s: string) => { const d = normalizePhone(s); return /^0\d{9}$/.test(d) ? `94${d.slice(1)}` : /^[1-9]\d{9,14}$/.test(d) ? d : null; };
 export function billText(s: Sale) {
   const t = (x: string) => (s.receipt.language === "si" ? si[x] ?? x : x), i = s.identity;
-  return [`*${i.businessName}*`, i.address, i.phone, "", `${t("Bill no")}: ${s.invoiceNo}`, `${t("Date")}: ${new Date(s.committedAt).toLocaleString("en-GB", { timeZone: "Asia/Colombo", dateStyle: "short", timeStyle: "short" })}`, "",
+  return [...(mode.demo ? [`*DEMO - ${t("NOT A REAL BILL")}*`, ""] : []), `*${i.businessName}*`, i.address, i.phone, "", `${t("Bill no")}: ${s.invoiceNo}`, `${t("Date")}: ${new Date(s.committedAt).toLocaleString("en-GB", { timeZone: "Asia/Colombo", dateStyle: "short", timeStyle: "short" })}`, "",
     ...s.items.map((x) => `${(s.receipt.language === "si" && x.nameSi) || x.nameEn}\n  ${x.quantity} ${x.unitLabel} x ${formatLKR(x.priceMinor)} = ${formatLKR(x.grossMinor)}`), "",
     ...(s.discountMinor ? [`${t("Discount")}: -${formatLKR(s.discountMinor)}`] : []), `*${t("Total")}: LKR ${formatLKR(s.totalMinor)}*`, ...s.payments.map((p) => `${t(METHOD[p.method]!)}: ${formatLKR(p.appliedMinor)}`), ...(s.returnedMinor ? [`${t("Returned")}: ${formatLKR(s.returnedMinor)}`] : []), ...(s.receipt.footerText ? ["", s.receipt.footerText] : [])].filter((x, k, a) => x !== "" || a[k - 1] !== "").join("\n");
 }

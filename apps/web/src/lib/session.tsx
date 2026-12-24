@@ -2,10 +2,10 @@ import type { Permission, TaxPolicy } from "@vj/domain";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { si } from "./si";
-import { api, get, store } from "./api";
+import { api, get, mode, store } from "./api";
 
 export interface Me {
-  id: string; login: string; displayName: string; isOwner: boolean; roleName: string | null; businessPerms: string[]; environment: string;
+  id: string; login: string; displayName: string; isOwner: boolean; roleName: string | null; businessPerms: string[]; environment: string; demoMode: boolean; demoAvailable: boolean;
   branches: { id: string; code: string; name: string; active: boolean; perms: string[]; maxDiscountBp: number; roleName: string }[];
   business: { displayName: string; locale: "en" | "si"; logoAssetId: string | null; tax: TaxPolicy; version: number };
 }
@@ -20,7 +20,7 @@ export const useT = () => useSession().t;
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient(), [out, setOut] = useState(false);
-  const q = useQuery({ queryKey: ["me"], queryFn: () => get<Me>("/auth/me").catch((e) => { if (e.status === 401) return null; throw e; }), staleTime: 60_000, retry: 1 });
+  const q = useQuery({ queryKey: ["me"], queryFn: () => get<Me>("/auth/me").then((m) => { mode.demo = m.demoMode; return m; }).catch((e) => { if (e.status === 401) return null; throw e; }), staleTime: 60_000, retry: 1 });
   const me = out ? null : q.isError ? null : q.data;
   const [lang, setLangState] = useState<"en" | "si" | null>(store.get("vj_lang") as "en" | "si" | null), [picked, setPicked] = useState(store.get("vj_branch") ?? "");
   const [online, setOnline] = useState(navigator.onLine);

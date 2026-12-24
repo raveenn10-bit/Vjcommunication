@@ -5,15 +5,18 @@ export class ApiFail extends Error {
   /** The server may or may not have finished: the same key must be used again. */
   get uncertain() { return this.status === 0 || this.status >= 500; }
 }
+/** What this page shows: the real shop or the demo. Sent with every change, so the server can refuse a stale page. */
+export const mode = { demo: false };
 export const newKey = () => crypto.randomUUID();
 export async function api<T = any>(method: string, path: string, body?: unknown, key?: string): Promise<{ data: T; meta?: any }> {
   let r: Response;
   try {
-    r = await fetch(`/api/v1${path}`, { method, credentials: "same-origin", cache: "no-store", headers: { "X-VJ-Client": "1", ...(body !== undefined && !(body instanceof Blob) ? { "Content-Type": "application/json" } : {}), ...(method === "POST" ? { "Idempotency-Key": key ?? newKey() } : {}) }, body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body) });
+    r = await fetch(`/api/v1${path}`, { method, credentials: "same-origin", cache: "no-store", headers: { "X-VJ-Client": "1", "X-VJ-Mode": mode.demo ? "demo" : "live", ...(body !== undefined && !(body instanceof Blob) ? { "Content-Type": "application/json" } : {}), ...(method === "POST" ? { "Idempotency-Key": key ?? newKey() } : {}) }, body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body) });
   } catch { throw new ApiFail(0, "OFFLINE", "No connection to the server"); }
   const j: any = await r.json().catch(() => null);
   if (!r.ok || !j) {
     if (r.status === 401 && path !== "/auth/login") window.dispatchEvent(new Event("vj:signed-out"));
+    if (j?.error?.code === "MODE_CHANGED") setTimeout(() => location.assign("/"), 1200);
     const { code = "SERVER", message = "The server did not answer", ...extra } = j?.error ?? {};
     throw new ApiFail(r.ok ? 502 : r.status, code, message, extra);
   }

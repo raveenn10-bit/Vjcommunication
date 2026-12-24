@@ -5,7 +5,9 @@
   "main": "apps/api/src/index.ts",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "apps/web/dist", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
-  "d1_databases": [{ "binding": "DB", "database_name": "vj-pos", "database_id": "e2a26622-52f4-4a88-8d58-5720a52bb6d6", "migrations_dir": "packages/db/migrations" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "vj-pos", "database_id": "e2a26622-52f4-4a88-8d58-5720a52bb6d6", "migrations_dir": "packages/db/migrations" },
+    // Used only while an owner has demo mode switched on.
+    { "binding": "DEMO_DB", "database_name": "vj-pos-demo", "database_id": "19db9773-64d7-4acb-9b81-99743f5e505c", "migrations_dir": "packages/db/migrations" }],
   // No R2 yet: logos and the newest backup are kept in D1. To use R2, enable it, create a bucket and add an ASSETS_BUCKET binding.
   "vars": { "ENVIRONMENT": "production", "ALLOWED_ORIGINS": "https://vjcommunication.vjcommunication.workers.dev" },
   "observability": { "enabled": true },

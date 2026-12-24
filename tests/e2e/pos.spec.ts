@@ -74,6 +74,16 @@ test("owner edits a bill, sends it by WhatsApp and cancels it", async ({ page })
   await page.getByRole("button", { name: "Cancel bill" }).click(); await page.getByLabel("Reason").fill("Test"); await page.getByRole("dialog").getByRole("button", { name: "Cancel bill" }).click();
   await expect(page.getByRole("main").getByText(/Return MAIN-RET-/)).toBeVisible(); await expect(page.getByRole("button", { name: "Edit bill" })).toBeHidden();
 });
+test("owner switches demo mode on and off; demo bills stay out of the real records", async ({ page }) => {
+  await signIn(page, "owner"); await page.evaluate(() => localStorage.setItem("vj_branch", "b1")); await page.goto("/pos");
+  const bills = async () => page.evaluate(async () => { const r = await fetch("/api/v1/sales?limit=100&q=MAIN"); return ((await r.json()) as any).data[0].invoiceNo as string; }), before = await bills();
+  await page.getByRole("switch", { name: /Demo/ }).click(); await page.getByRole("button", { name: "Turn on" }).click();
+  await expect(page.getByText(/DEMO MODE/)).toBeVisible(); await page.goto("/pos"); await shift(page);
+  await page.getByRole("button", { name: /HB Pencil/ }).first().click(); await page.keyboard.press("F9"); await page.getByRole("button", { name: "Complete sale" }).click(); await page.getByRole("link", { name: "View bill" }).click();
+  await expect(page.locator(".receipt").getByText(/NOT A REAL BILL/)).toBeVisible();
+  await page.getByRole("switch", { name: /Demo/ }).click(); await expect(page.getByText(/DEMO MODE/)).toBeHidden(); await expect(page.getByRole("switch", { name: /Demo/ })).toHaveAttribute("aria-checked", "false");
+  expect(await bills()).toBe(before);
+});
 const ROUTES = ["/app", "/pos", "/sales", "/cash-sessions", "/inventory/products", "/inventory/stock", "/inventory/labels", "/inventory/categories", "/inventory/purchases", "/inventory/suppliers", "/inventory/import", "/customers", "/customers/cu1", "/credit", "/expenses", "/branches", "/team", "/reports", "/settings", "/settings/receipt", "/settings/audit", "/settings/backups"];
 for (const width of [360, 768, 1024, 1440]) test(`every owner page fits ${width}px in English and Sinhala`, async ({ page }) => {
   const errors: string[] = []; page.on("pageerror", (e) => errors.push(e.message)); page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });

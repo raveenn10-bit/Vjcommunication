@@ -2,12 +2,22 @@ import type { Context } from "hono";
 import type { z } from "zod";
 import type { Permission } from "@vj/domain";
 
-export interface Bindings { DB: D1Database; ASSETS_BUCKET?: R2Bucket; ENVIRONMENT: string; ALLOWED_ORIGINS: string }
+export interface Bindings { DB: D1Database; DEMO_DB?: D1Database; DEMO_MODE?: boolean; ASSETS_BUCKET?: R2Bucket; ENVIRONMENT: string; ALLOWED_ORIGINS: string }
 export interface BranchAccess { id: string; code: string; name: string; active: boolean; perms: Set<string>; maxDiscountBp: number; roleName: string }
 export interface Actor { id: string; businessId: string; login: string; displayName: string; tokenHash: string; businessPerms: Set<string>; isOwner: boolean; roleName: string | null; branches: Map<string, BranchAccess> }
 export type AppEnv = { Bindings: Bindings; Variables: { user: Actor; requestId: string } };
 export type Ctx = Context<AppEnv>;
 export type Row = Record<string, any>;
+
+export const DEMO_COOKIE = "vj_demo";
+/**
+ * Demo mode: a request with the demo cookie uses the demo database for everything and cannot see the real one.
+ * Sign-in and owner setup always use the real database, so a real password is never checked against demo data.
+ */
+export function pickDatabase(req: Request, env: Bindings): Bindings {
+  const on = !!env.DEMO_DB && /(?:^|;\s*)vj_demo=[^;]/.test(req.headers.get("Cookie") ?? "") && !/\/auth\/(login|setup)$/.test(new URL(req.url).pathname);
+  return on ? { ...env, DB: env.DEMO_DB!, DEMO_DB: undefined, ASSETS_BUCKET: undefined, DEMO_MODE: true } : { ...env, DEMO_MODE: false };
+}
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public extra: Record<string, unknown> = {}) { super(message); }

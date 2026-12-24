@@ -287,6 +287,28 @@ describe("security", () => {
     expect((await del("/roles/rC")).error.code).toBe("IN_USE"); expect((await del("/roles/rO")).error.code).toBe("RESERVED_ROLE"); expect((await del("/staff/owner")).error.code).toBe("OWN_ACCOUNT");
     expect((await del("/branches/b2")).data.result).toBe("hidden"); await owner("PATCH", "/branches/b2", { name: "TWN", active: true });
   });
+  it("demo mode uses only the demo database, for owners only, and refuses a stale page", async () => {
+    const D = await setup(); // a second, separate system plays the demo
+    S.env.DEMO_DB = D.db;
+    try {
+      const real = await S.login("owner"), rc = real.headers.get("set-cookie")!.split(";")[0]!, live = (await one("SELECT COUNT(*) AS n FROM categories")).n;
+      expect((await cashier("POST", "/auth/demo", {})).status).toBe(403);
+      const on = await real.call("POST", "/auth/demo", {}), dc = on.headers.get("set-cookie")!.split(";")[0]!; expect(dc).toMatch(/^vj_demo=/);
+      const both = S.client(`${rc}; ${dc}`), M = { "X-VJ-Mode": "demo" };
+      expect((await both("GET", "/auth/me")).data).toMatchObject({ demoMode: true, demoAvailable: false });
+      // A page opened before the switch still says "live": nothing may be saved on either side.
+      expect((await both("POST", "/categories", { name: "Stale" })).error.code).toBe("MODE_CHANGED");
+      expect((await real.call("POST", "/categories", { name: "Stale" }, M)).error.code).toBe("MODE_CHANGED");
+      expect((await both("POST", "/categories", { name: "Only demo" }, M)).status).toBe(201);
+      expect((await one("SELECT COUNT(*) AS n FROM categories")).n).toBe(live);
+      expect((await D.db.prepare("SELECT COUNT(*) AS n FROM categories").first<any>()).n).toBe(1);
+      // The real session token is worth nothing in the demo, and the demo token nothing in the real system.
+      expect((await S.client(`vj_session=${dc.split("=")[1]}`)("GET", "/auth/me")).status).toBe(401);
+      expect((await S.client(`${rc}; vj_demo=${rc.split("=")[1]}`)("GET", "/auth/me")).error.code).toBe("MODE_CHANGED");
+      const off = await both("POST", "/auth/logout", {}, M); expect(off.headers.get("set-cookie")).toMatch(/^vj_demo=;/);
+      expect((await real.call("GET", "/auth/me")).data).toMatchObject({ demoMode: false, demoAvailable: true });
+    } finally { S.env.DEMO_DB = undefined; await D.mf.dispose(); }
+  });
   it("a setup link makes one owner, once", async () => {
     const T = "t".repeat(40), hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(T)))].map((x) => x.toString(16).padStart(2, "0")).join("");
     await S.db.batch([S.db.prepare("INSERT INTO roles (id,business_id,name,reserved) VALUES ('rNew','biz','Fresh owner',1)"), S.db.prepare("INSERT INTO setup_tokens (token_hash,business_id,role_id,expires_at) VALUES (?,'biz','rNew','2999-01-01')").bind(hash)]);

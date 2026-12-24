@@ -2,6 +2,7 @@ import type { ReceiptConfig } from "@vj/contracts";
 import { formatLKR } from "@vj/domain";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
+import { mode } from "../lib/api";
 import { code128 } from "../lib/barcode";
 import { si } from "../lib/si";
 
@@ -31,6 +32,7 @@ export function Receipt({ sale: s, copy }: { sale: Sale; copy?: boolean }) {
       {c.showAddress && i.address && <div>{i.address}</div>}{c.showPhone && i.phone && <div>{i.phone}</div>}
       {c.headerText && <div style={{ whiteSpace: "pre-line" }}>{c.headerText}</div>}
     </header>
+    {mode.demo && <div style={{ textAlign: "center", fontWeight: 700, border: "1px solid #000", padding: 2 }}>DEMO - {t("NOT A REAL BILL")}</div>}
     {copy && <div style={{ textAlign: "center", fontWeight: 700 }}>*** {t("COPY")} ***</div>}<hr />
     <Row k={t("Bill no")} v={s.invoiceNo} /><Row k={t("Date")} v={new Date(s.committedAt).toLocaleString("en-GB", { timeZone: "Asia/Colombo", dateStyle: "short", timeStyle: "short" })} />
     {c.showCashier && <Row k={t("Cashier")} v={i.cashier} />}{c.showCustomer && i.customer && <Row k={t("Customer")} v={i.customer} />}<hr />

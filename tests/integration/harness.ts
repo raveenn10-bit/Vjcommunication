@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { getPlatformProxy } from "wrangler";
+import { pickDatabase } from "../../apps/api/src/lib";
 import { app } from "../../apps/api/src/index";
 import { bootstrap, hashPassword, insert } from "../../scripts/bootstrap-lib.mjs";
 
@@ -24,7 +25,7 @@ export async function setup() {
   const env = { DB: db, ASSETS_BUCKET: mf.env.ASSETS_BUCKET, ENVIRONMENT: "local", ALLOWED_ORIGINS: ORIGIN } as any;
   const client = (cookie: string) => async (method: string, path: string, data?: unknown, headers: Record<string, string> = {}) => {
     const raw = data instanceof Uint8Array;
-    const r = await app.request(`/api/v1${path}`, { method, headers: { Cookie: cookie, Origin: ORIGIN, "X-VJ-Client": "1", ...(method === "POST" ? { "Idempotency-Key": crypto.randomUUID() } : {}), ...headers }, body: data === undefined ? undefined : raw ? (data as any) : JSON.stringify(data) }, env);
+    const r = await app.request(`/api/v1${path}`, { method, headers: { Cookie: cookie, Origin: ORIGIN, "X-VJ-Client": "1", ...(method === "POST" ? { "Idempotency-Key": crypto.randomUUID() } : {}), ...headers }, body: data === undefined ? undefined : raw ? (data as any) : JSON.stringify(data) }, pickDatabase(new Request(`${ORIGIN}/api/v1${path}`, { headers: { Cookie: cookie } }), env));
     const text = await r.text();
     let json: any = {}; try { json = JSON.parse(text); } catch { /* CSV */ }
     return { status: r.status, data: json.data, meta: json.meta, error: json.error, text, headers: r.headers };

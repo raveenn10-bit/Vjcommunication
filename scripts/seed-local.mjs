@@ -70,10 +70,10 @@ sql.push(insert("expenses", { id: "ex1", business_id: id.biz, branch_id: "b1", c
 // The client's logo, stored the same way as an upload on the Settings page.
 const LOGO = "apps/web/public/logo.png", logo = readFileSync(LOGO);
 sql.push(insert("assets", { id: "logo", business_id: id.biz, r2_key: "vj/logo/logo", purpose: "logo", mime: "image/png", byte_size: logo.length, sha256: createHash("sha256").update(logo).digest("hex"), created_at: iso(t0) }), `UPDATE businesses SET logo_asset_id='logo' WHERE id=${q(id.biz)};`);
-const DEMO = process.argv.includes("--demo");
-if (DEMO) for (let n = 0; n * 40000 < logo.length; n++) sql.push(`INSERT INTO file_chunks (key,n,body) VALUES ('vj/logo/logo',${n},x'${logo.subarray(n * 40000, (n + 1) * 40000).toString("hex")}');`);
+const DEMO = process.argv.includes("--demo"), LOCAL_DEMO = process.argv.includes("--local-demo");
+if (DEMO || LOCAL_DEMO) for (let n = 0; n * 40000 < logo.length; n++) sql.push(`INSERT INTO file_chunks (key,n,body) VALUES ('vj/logo/logo',${n},x'${logo.subarray(n * 40000, (n + 1) * 40000).toString("hex")}');`);
 else execFileSync("pnpm", ["exec", "wrangler", "r2", "object", "put", "vj-pos-local/vj/logo/logo", "--local", "-c", "wrangler.local.jsonc", "--file", LOGO, "--content-type", "image/png"], { stdio: ["ignore", "ignore", "inherit"] });
 mkdirSync(".wrangler", { recursive: true }); writeFileSync(".wrangler/seed.sql", sql.join("\n"));
-const target = DEMO ? ["vj-pos-demo", "--remote", "-c", "wrangler.jsonc", "--env", "demo"] : ["vj-pos-local", "--local", "-c", "wrangler.local.jsonc"];
+const target = DEMO ? ["vj-pos-demo", "--remote", "-c", "wrangler.jsonc", "--env", "demo"] : [LOCAL_DEMO ? "vj-pos-local-demo" : "vj-pos-local", "--local", "-c", "wrangler.local.jsonc"];
 execFileSync("pnpm", ["exec", "wrangler", "d1", "execute", ...target, "--file", ".wrangler/seed.sql", "--yes"], { stdio: ["ignore", DEMO ? "inherit" : "ignore", "inherit"] });
 console.log(`Demo data ready. Sign in as owner, manager, cashier or cashier2 with the password ${PASSWORD}`);
