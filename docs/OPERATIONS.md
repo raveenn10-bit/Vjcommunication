@@ -5,6 +5,7 @@
 2. Create a new **staging** D1 database and private R2 bucket. Copy `wrangler.example.jsonc` to `wrangler.jsonc` and fill in the names, IDs and address.
 3. Review the SQL in `packages/db/migrations`, then apply it: `wrangler d1 migrations apply <db> --remote`.
 4. Create the first owner. This writes SQL to a file and connects to nothing: `OWNER_PASSWORD='…' node scripts/bootstrap.mjs "Business" login "Name" > bootstrap.sql`. Review it, run it once with `wrangler d1 execute <db> --remote --file bootstrap.sql`, then delete the file. **Never run the demo seed on a real database.**
+   Then upload `apps/web/public/logo.png` under **Settings > Logo** so that receipts show it.
 5. `pnpm build`, `wrangler deploy`. Check `/api/v1/health`, sign-in, one sale, one print and one shift close.
 6. Repeat for production after staging is accepted. Take a backup before every later migration.
 

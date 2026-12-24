@@ -29,6 +29,6 @@ P01 to P05 are proposals. The customer still has to confirm that they are in sco
 - Cashiers do not see expected cash until they have counted the drawer.
 
 ## Needed from the customer before go-live
-Legal name, address, phone and logo; tax status; branches, staff and roles; product list with cost, price, barcode and stock; opening customer balances; a photo of the present bill; printer model, paper width, scanner and computer or phone types; return, discount and credit rules; whether billing must work without internet.
+Legal name, address and phone (logo received 24 December 2026); tax status; branches, staff and roles; product list with cost, price, barcode and stock; opening customer balances; a photo of the present bill; printer model, paper width, scanner and computer or phone types; return, discount and credit rules; whether billing must work without internet.
 
 **Opening customer balances** have no screen yet. They must be loaded once the list is supplied.

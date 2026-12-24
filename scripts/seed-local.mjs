@@ -1,6 +1,7 @@
 // Invented demo data for the LOCAL emulator only (--local is fixed below). Branches, people, phones, prices and sales are not real.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { bootstrap, hashPassword, insert, q } from "./bootstrap-lib.mjs";
 
 const PASSWORD = "demo-password-1";
@@ -33,7 +34,7 @@ P.forEach(([sku, en, si, c, unit, cost, price, open, min], k) => {
 S.forEach(([sku, en, si, unit, cost, price], k) => { const pid = `s${k}`; prod.push({ pid, sku, en, si, unit, kind: "SERVICE", cost: cost == null ? null : cost * 100, price: price * 100 }); sql.push(insert("products", { id: pid, business_id: id.biz, sku, name_en: en, name_si: si, kind: "SERVICE", category_id: "c5", base_unit: unit, selling_minor: price * 100, default_cost_minor: cost == null ? null : cost * 100, created_at: iso(t0), updated_at: iso(t0) })); });
 sql.push(insert("customers", { id: "cu1", business_id: id.biz, name: "Demo School Office", phone_normalized: "0700000001", credit_limit_minor: 5000000, created_at: iso(t0) }), insert("customers", { id: "cu2", business_id: id.biz, name: "Demo Tuition Class", phone_normalized: "0700000002", credit_limit_minor: 2000000, created_at: iso(t0) }), insert("customers", { id: "cu3", business_id: id.biz, name: "Demo Customer", phone_normalized: "0700000003", created_at: iso(t0) }));
 sql.push(insert("suppliers", { id: "sp1", business_id: id.biz, name: "Demo Stationery Supplier", phone: "0700000009" }));
-const no = { b1: 0, b2: 0 }, ident = (b, cashier, cust) => JSON.stringify({ businessName: "VJ Communication & Book Shop", legalName: "", logoAssetId: null, branchName: b[2], address: "Demo address", phone: "000 000 0000", cashier, customer: cust });
+const no = { b1: 0, b2: 0 }, ident = (b, cashier, cust) => JSON.stringify({ businessName: "VJ Communication & Book Shop", legalName: "", logoAssetId: "logo", branchName: b[2], address: "Demo address", phone: "000 000 0000", cashier, customer: cust });
 for (let d = 13; d >= 0; d--) for (const b of B) {
   const cashier = b[0] === "b1" ? ["u-cashier", "Demo Cashier"] : ["u-cashier2", "Demo Cashier Two"], base = Date.parse(`${day(t0 - d * 86400000)}T03:00:00Z`), sess = `ses-${b[0]}-${d}`; let cashIn = 0;
   sql.push(insert("cash_sessions", { id: sess, business_id: id.biz, branch_id: b[0], cashier_id: cashier[0], opened_at: iso(base), opening_float_minor: 500000, status: "OPEN" }));
@@ -62,6 +63,10 @@ for (let d = 13; d >= 0; d--) for (const b of B) {
 for (const b of B) sql.push(insert("invoice_sequences", { branch_id: b[0], series: "INV", next_number: no[b[0]] + 1 }));
 sql.push(insert("expenses", { id: "ex1", business_id: id.biz, branch_id: "b1", category: "Electricity", amount_minor: 450000, expense_date: day(t0 - 2 * 86400000), from_drawer: 0, note: "Demo", actor_id: id.owner, created_at: iso(t0) }));
 
+// The client's logo, stored the same way as an upload on the Settings page.
+const LOGO = "apps/web/public/logo.png", logo = readFileSync(LOGO);
+sql.push(insert("assets", { id: "logo", business_id: id.biz, r2_key: "vj/logo/logo", purpose: "logo", mime: "image/png", byte_size: logo.length, sha256: createHash("sha256").update(logo).digest("hex"), created_at: iso(t0) }), `UPDATE businesses SET logo_asset_id='logo' WHERE id=${q(id.biz)};`);
+execFileSync("pnpm", ["exec", "wrangler", "r2", "object", "put", "vj-pos-local/vj/logo/logo", "--local", "-c", "wrangler.local.jsonc", "--file", LOGO, "--content-type", "image/png"], { stdio: ["ignore", "ignore", "inherit"] });
 mkdirSync(".wrangler", { recursive: true }); writeFileSync(".wrangler/seed.sql", sql.join("\n"));
 execFileSync("pnpm", ["exec", "wrangler", "d1", "execute", "vj-pos-local", "--local", "-c", "wrangler.local.jsonc", "--file", ".wrangler/seed.sql", "--yes"], { stdio: ["ignore", "ignore", "inherit"] });
 console.log(`Demo data ready. Sign in as owner, manager, cashier or cashier2 with the password ${PASSWORD}`);

@@ -32,7 +32,7 @@ export function Receipt({ sale: s, copy }: { sale: Sale; copy?: boolean }) {
   const Row = ({ k, v, big }: { k: string; v: string; big?: boolean }) => <div className="keep" style={{ display: "flex", justifyContent: "space-between", gap: 8, fontWeight: big ? 700 : 400, fontSize: big ? c.fontSize + 3 : undefined }}><span>{k}</span><span style={{ whiteSpace: "nowrap" }}>{v}</span></div>;
   return <article className="receipt" lang={c.language} style={{ width: WIDTH[c.paper], fontSize: c.fontSize, lineHeight: 1.35, display: "grid", gap: c.lineGap, padding: a4 ? 0 : "2mm 0", margin: "0 auto" }}>
     <header style={{ textAlign: c.align }}>
-      {c.showLogo && i.logoAssetId && <img src={`/api/v1/assets/${i.logoAssetId}`} alt="" style={{ maxHeight: "18mm", maxWidth: "60%", display: "inline-block", filter: "grayscale(1)" }} />}
+      {c.showLogo && i.logoAssetId && <img src={`/api/v1/assets/${i.logoAssetId}`} alt="" style={{ maxHeight: "24mm", maxWidth: "70%", display: "inline-block", filter: "grayscale(1)" }} />}
       <div style={{ fontWeight: 700, fontSize: c.fontSize + 4 }}>{i.businessName}</div>
       {i.legalName && <div>{i.legalName}</div>}<div>{i.branchName}</div>
       {c.showAddress && i.address && <div>{i.address}</div>}{c.showPhone && i.phone && <div>{i.phone}</div>}
