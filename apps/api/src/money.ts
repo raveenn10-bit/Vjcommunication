@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { CashMoveInput, CloseSessionInput, CustomerInput, ExpenseInput, OpenSessionInput, ReasonInput, SettlementInput } from "@vj/contracts";
 import { aging, businessDate, normalizePhone, openDebits } from "@vj/domain";
-import { ApiError, audit, body, bumpSeries, can, canAny, IN, like, need, needAny, needSession, now, page, paged, postOnce, run, scope, seriesSql, uid, type AppEnv, type Ctx, type Row } from "./lib";
+import { ApiError, audit, body, bumpSeries, can, canAny, IN, like, need, needAny, needBusiness, needSession, now, page, paged, postOnce, removeOrHide, run, scope, seriesSql, uid, type AppEnv, type Ctx, type Row } from "./lib";
 
 const customer = async (c: Ctx, id: string) => {
   const r = await c.env.DB.prepare("SELECT c.id, c.name, c.phone_normalized AS phone, c.address, c.credit_limit_minor AS creditLimitMinor, c.active, COALESCE(b.balance_minor,0) AS balanceMinor FROM customers c LEFT JOIN customer_credit_balances b ON b.customer_id=c.id WHERE c.id=? AND c.business_id=?").bind(id, c.var.user.businessId).first<Row>();
@@ -40,6 +40,11 @@ export const money = new Hono<AppEnv>()
     if (limit !== old.creditLimitMinor) needAny(c, "credit.manage");
     await run(c, [c.env.DB.prepare("UPDATE customers SET name=?,phone_normalized=?,address=?,credit_limit_minor=?,active=? WHERE id=? AND business_id=?").bind(i.name, normalizePhone(i.phone), i.address, limit, +i.active, id, u.businessId), audit(c, "customer.update", "customer", id, { fromLimit: old.creditLimitMinor, toLimit: limit })]);
     return c.json({ data: await customer(c, id) });
+  })
+  .delete("/customers/:id", async (c) => {
+    const u = needBusiness(c, "customers.manage"), db = c.env.DB, cu = await customer(c, c.req.param("id"));
+    if (cu.balanceMinor > 0) throw new ApiError(409, "OWES_MONEY", "This customer still owes money, so the record must stay");
+    return c.json({ data: { result: await removeOrHide(c, "customer", cu.id, [db.prepare("DELETE FROM customer_credit_balances WHERE customer_id=? AND NOT EXISTS (SELECT 1 FROM credit_transactions WHERE customer_id=?)").bind(cu.id, cu.id), db.prepare("DELETE FROM customers WHERE id=? AND business_id=?").bind(cu.id, u.businessId)], [db.prepare("UPDATE customers SET active=0 WHERE id=? AND business_id=?").bind(cu.id, u.businessId)]) } });
   })
   .get("/customers/:id", async (c) => { canSeeCustomers(c); return c.json({ data: await customer(c, c.req.param("id")) }); })
   .get("/customers/:id/statement", async (c) => {

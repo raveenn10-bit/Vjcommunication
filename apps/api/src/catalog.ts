@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { AdjustmentInput, BranchPriceInput, CategoryInput, ImportPreviewInput, ProductInput, ProductPatch, PurchaseInput, SupplierInput } from "@vj/contracts";
 import { mulDivRound, normalizeBarcode, normalizePhone, parseCsv, parseLKR, toCsv } from "@vj/domain";
-import { ApiError, audit, body, can, canAny, IN, like, need, needAny, now, page, paged, postOnce, run, scope, sha256, uid, type AppEnv, type Ctx, type Row } from "./lib";
+import { ApiError, audit, body, can, canAny, IN, like, need, needAny, needBusiness, now, page, paged, postOnce, removeOrHide, run, scope, sha256, uid, type AppEnv, type Ctx, type Row } from "./lib";
 
 const COST = ["defaultCostMinor", "stockValueMinor", "avgCostMinor"];
 /** Removes cost fields on the server unless the user may see them. */
@@ -96,6 +96,22 @@ export const catalog = new Hono<AppEnv>()
     const code = await db.prepare("SELECT normalized_code AS x FROM product_barcodes WHERE product_id=? AND business_id=? LIMIT 1").bind(id, u.businessId).first<string>("x");
     if (!code) throw new ApiError(404, "NOT_FOUND", "Product not found");
     return c.json({ data: { code } }, 201);
+  })
+  .delete("/products/:id", async (c) => {
+    const u = needBusiness(c, "catalog.manage"), id = c.req.param("id"), db = c.env.DB, own = "(SELECT id FROM products WHERE id=? AND business_id=?)";
+    const result = await removeOrHide(c, "product", id, [
+      ...["product_barcodes", "product_units", "branch_prices"].map((t) => db.prepare(`DELETE FROM ${t} WHERE product_id IN ${own}`).bind(id, u.businessId)),
+      db.prepare("DELETE FROM products WHERE id=? AND business_id=?").bind(id, u.businessId),
+    ], [db.prepare("UPDATE products SET active=0, version=version+1 WHERE id=? AND business_id=?").bind(id, u.businessId)]);
+    return c.json({ data: { result } });
+  })
+  .delete("/categories/:id", async (c) => {
+    const u = needBusiness(c, "catalog.manage"), id = c.req.param("id"), db = c.env.DB;
+    return c.json({ data: { result: await removeOrHide(c, "category", id, [db.prepare("DELETE FROM categories WHERE id=? AND business_id=?").bind(id, u.businessId)], [db.prepare("UPDATE categories SET active=0 WHERE id=? AND business_id=?").bind(id, u.businessId)]) } });
+  })
+  .delete("/suppliers/:id", async (c) => {
+    const u = needBusiness(c, "inventory.adjust"), id = c.req.param("id"), db = c.env.DB;
+    return c.json({ data: { result: await removeOrHide(c, "supplier", id, [db.prepare("DELETE FROM suppliers WHERE id=? AND business_id=?").bind(id, u.businessId)], [db.prepare("UPDATE suppliers SET active=0 WHERE id=? AND business_id=?").bind(id, u.businessId)]) } });
   })
   .put("/products/:id/branch-prices/:branchId", async (c) => {
     const b = c.req.param("branchId"), u = need(c, "catalog.manage", b), i = await body(c, BranchPriceInput), id = c.req.param("id");

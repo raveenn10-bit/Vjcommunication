@@ -3,6 +3,9 @@
 ## Live system (since 24 December 2026)
 Worker `vjcommunication` and D1 database `vj-pos`, in the shop's Cloudflare account. Cloudflare builds every push to `feature/pos-erp-v1`. **New database migrations are not applied by that build**; apply them first with `wrangler d1 migrations apply vj-pos --remote`. The starting data came from `scripts/production-start.mjs`. Sign-in, stock, sales, a return, reports and a backup were run on Cloudflare against a separate test database, since deleted.
 
+## Demo
+`https://vj-pos-demo.vjcommunication.workers.dev` is a second Worker with its own D1 database, `vj-pos-demo`, and invented data. The automatic build deploys only the shop system; update the demo with `pnpm build && pnpm deploy:demo`. To start again with fresh data: delete the demo database, create an empty one, put its ID in `wrangler.jsonc` under `env.demo`, and run `pnpm demo:setup`. Its sign-ins are in the README and are public, so never enter real customer details there.
+
 ## Checklist for a new installation
 1. Choose the Cloudflare account. Check its present D1, Workers and R2 limits and prices.
 2. Create a new **staging** D1 database and private R2 bucket. Copy `wrangler.example.jsonc` to `wrangler.jsonc` and fill in the names, IDs and address.

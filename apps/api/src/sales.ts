@@ -48,7 +48,7 @@ const quoteDto = (q: Quote) => ({
 export async function saleDetail(c: Ctx, id: string): Promise<Row> {
   const u = c.var.user, db = c.env.DB;
   const s = await db.prepare(`SELECT s.id, s.branch_id AS branchId, s.invoice_no AS invoiceNo, s.cashier_id AS cashierId, s.customer_id AS customerId, s.business_date AS businessDate, s.subtotal_minor AS subtotalMinor, s.discount_minor AS discountMinor, s.tax_minor AS taxMinor, s.total_minor AS totalMinor,
-    s.currency, s.committed_at AS committedAt, s.identity_json, t.config_json, t.version AS receiptVersion FROM sales s JOIN invoice_template_versions t ON t.id=s.template_version_id WHERE s.id=? AND s.business_id=? AND s.status='POSTED'`).bind(id, u.businessId).first<Row>();
+    s.currency, s.committed_at AS committedAt, s.identity_json, t.config_json, t.version AS receiptVersion, cu.phone_normalized AS customerPhone FROM sales s LEFT JOIN customers cu ON cu.id=s.customer_id JOIN invoice_template_versions t ON t.id=s.template_version_id WHERE s.id=? AND s.business_id=? AND s.status='POSTED'`).bind(id, u.businessId).first<Row>();
   if (!s || !u.branches.has(s.branchId) || !(can(u, "sales.read", s.branchId) || s.cashierId === u.id)) throw new ApiError(404, "NOT_FOUND", "Bill not found");
   const [items, pays, rets, bal] = await db.batch<Row>([
     db.prepare(`SELECT i.id, i.product_id AS productId, i.sku, i.name_en AS nameEn, i.name_si AS nameSi, i.unit_label AS unitLabel, i.quantity, i.list_minor AS listMinor, i.selling_minor AS priceMinor, i.gross_minor AS grossMinor, i.discount_minor AS discountMinor, i.tax_minor AS taxMinor, i.net_minor AS netMinor, i.cogs_minor AS cogsMinor, i.kind, i.tax_snapshot_json,

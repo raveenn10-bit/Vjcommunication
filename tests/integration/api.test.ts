@@ -272,6 +272,21 @@ describe("security", () => {
     for (let k = 0; k < 4; k++) await S.login("cashier2", "wrong-password");
     expect((await S.login("cashier2")).status).toBe(429);
   });
+  it("the owner can remove anything; used records are hidden, and others cannot delete", async () => {
+    const del = (path: string, by = owner) => by("DELETE", path), fresh = await mkProduct(owner, { barcodes: ["DEL-1"] }), used = await mkProduct(owner, {}, { quantity: 5, unitCostMinor: 100 });
+    const cu = (await owner("POST", "/customers", { name: "Buyer", creditLimitMinor: 99999 })).data.id, sale = (await sell(cashier, [{ productId: used, quantity: 1 }], { set: { customerId: cu, payments: [{ method: "credit", appliedMinor: 5000 }] } })).data;
+    expect((await del(`/products/${fresh}`, manager)).status).toBe(403);
+    expect((await del(`/products/${fresh}`)).data.result).toBe("deleted"); expect((await owner("GET", `/products/${fresh}?branchId=b1`)).status).toBe(404);
+    expect((await del(`/products/${used}`)).data.result).toBe("hidden"); expect((await owner("GET", `/sales/${sale.id}`)).data.items[0].nameEn).toBe("Item");
+    expect((await del(`/customers/${cu}`)).error.code).toBe("OWES_MONEY");
+    // Cancelling the bill clears the debt; then the customer can be hidden.
+    expect((await owner("POST", `/sales/${sale.id}/returns`, { reason: "Cancelled: test", items: [{ saleItemId: sale.items[0].id, quantity: 1, restock: true }] })).data.sale.returnStatus).toBe("FULL");
+    expect((await del(`/customers/${cu}`)).data.result).toBe("hidden");
+    const cat = (await owner("POST", "/categories", { name: "Temp cat" })).data.id, sp = (await owner("POST", "/suppliers", { name: "Temp sup" })).data.id, br = (await owner("POST", "/branches", { code: "TMP", name: "Temp" })).data.id, role = (await owner("POST", "/roles", { name: "Temp role", permissions: [], maxDiscountBp: 0 })).data.id, st = (await owner("POST", "/staff", { login: "temp-del", displayName: "T", password: PW })).data.id;
+    for (const path of [`/categories/${cat}`, `/suppliers/${sp}`, `/branches/${br}`, `/roles/${role}`, `/staff/${st}`]) expect((await del(path)).data?.result, path).toBe("deleted");
+    expect((await del("/roles/rC")).error.code).toBe("IN_USE"); expect((await del("/roles/rO")).error.code).toBe("RESERVED_ROLE"); expect((await del("/staff/owner")).error.code).toBe("OWN_ACCOUNT");
+    expect((await del("/branches/b2")).data.result).toBe("hidden"); await owner("PATCH", "/branches/b2", { name: "TWN", active: true });
+  });
   it("a setup link makes one owner, once", async () => {
     const T = "t".repeat(40), hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(T)))].map((x) => x.toString(16).padStart(2, "0")).join("");
     await S.db.batch([S.db.prepare("INSERT INTO roles (id,business_id,name,reserved) VALUES ('rNew','biz','Fresh owner',1)"), S.db.prepare("INSERT INTO setup_tokens (token_hash,business_id,role_id,expires_at) VALUES (?,'biz','rNew','2999-01-01')").bind(hash)]);

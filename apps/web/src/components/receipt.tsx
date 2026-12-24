@@ -6,9 +6,9 @@ import { code128 } from "../lib/barcode";
 import { si } from "../lib/si";
 
 export interface Sale {
-  id: string; branchId: string; invoiceNo: string; committedAt: string; customerId: string | null; subtotalMinor: number; discountMinor: number; taxMinor: number; totalMinor: number; returnedMinor: number; returnStatus: string; customerBalanceMinor: number | null;
+  id: string; branchId: string; invoiceNo: string; committedAt: string; customerId: string | null; customerPhone?: string | null; subtotalMinor: number; discountMinor: number; taxMinor: number; totalMinor: number; returnedMinor: number; returnStatus: string; customerBalanceMinor: number | null;
   identity: { businessName: string; legalName: string; logoAssetId: string | null; branchName: string; address: string; phone: string; cashier: string; customer: string | null }; receipt: ReceiptConfig; tax: { enabled: boolean; name: string; rateBp: number; inclusive: boolean };
-  items: { id: string; sku: string; nameEn: string; nameSi: string; unitLabel: string; quantity: number; priceMinor: number; listMinor: number; grossMinor: number; discountMinor: number; netMinor: number; returnedQty: number; kind: string; cogsMinor?: number | null }[];
+  items: { id: string; productId?: string; sku: string; nameEn: string; nameSi: string; unitLabel: string; quantity: number; priceMinor: number; listMinor: number; grossMinor: number; discountMinor: number; netMinor: number; returnedQty: number; kind: string; cogsMinor?: number | null }[];
   payments: { method: string; appliedMinor: number; tenderedMinor: number | null; changeMinor: number | null; reference: string }[];
   returns: { id: string; returnNo: string; reason: string; totalMinor: number; createdAt: string; refunds: { method: string; amountMinor: number }[]; items: { nameEn: string; nameSi: string; quantity: number; refundMinor: number }[] }[];
 }

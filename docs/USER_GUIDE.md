@@ -25,6 +25,11 @@ Change the language at the top right (සිං / EN).
 - **Staff**: add people, choose their role in each branch, or set a new password.
 - **Receipt design**: choose the paper size and test print before **Save and use**.
 
+**Remove or correct anything (owner)**
+- **Delete** is inside each product, category, supplier, customer, branch, role and staff member. Anything used on a past bill is hidden instead, so that old bills stay correct.
+- **Bills > open a bill**: **Edit bill** cancels it and opens the items as a new bill. **Cancel bill** returns everything. A saved bill is never rewritten; both steps stay in the history.
+- **WhatsApp** on a bill, statement or payment receipt opens WhatsApp with the message ready. You press Send.
+
 ## Barcode labels
 **Inventory > Barcode labels** prints on 30 x 15 mm and 40 x 20 mm rolls (one label across).
 1. Choose the label size. Scan or search the products and enter how many labels each needs. From a purchase, **Print barcode labels** fills this in for you.

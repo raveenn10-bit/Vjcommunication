@@ -107,6 +107,19 @@ export async function needSession(c: Ctx, branchId: string) {
   if (!s) throw new ApiError(409, "NO_SHIFT", "Open your shift before taking or paying out cash");
   return s;
 }
+/**
+ * Deletes a record that was never used. A record with history (a sold product, a customer with bills) must stay readable
+ * on old bills, so it is hidden instead. `hide` is null when hiding makes no sense.
+ */
+export async function removeOrHide(c: Ctx, type: string, id: string, del: D1PreparedStatement[], hide: D1PreparedStatement[] | null, after: D1PreparedStatement[] = []): Promise<"deleted" | "hidden"> {
+  try { await c.env.DB.batch([...del, ...after, audit(c, `${type}.delete`, type, id)]); return "deleted"; }
+  catch (e) {
+    if (!/FOREIGN KEY|IMMUTABLE_RECORD/.test(String(e))) throw String(e).includes("json_valid") ? new ApiError(409, "LAST_OWNER", "At least one active owner is needed") : dbError(e);
+    if (!hide) throw new ApiError(409, "IN_USE", "This is still in use, so it cannot be deleted");
+    await run(c, [...hide, audit(c, `${type}.hide`, type, id)]);
+    return "hidden";
+  }
+}
 export const page = (c: Ctx, max = 100) => ({ limit: Math.min(Math.max(Number(c.req.query("limit")) || 50, 1), max), cursor: c.req.query("cursor") ?? "" });
 export const paged = (rows: Row[], limit: number, key: (r: Row) => string) => ({ data: rows.slice(0, limit), meta: { nextCursor: rows.length > limit ? key(rows[limit - 1]!) : null } });
 /** Escapes LIKE wildcards typed by the user. */

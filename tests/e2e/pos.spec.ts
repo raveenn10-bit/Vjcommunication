@@ -64,6 +64,16 @@ for (const [size, w, h] of [["30x15", 30, 15], ["40x20", 40, 20]] as const) test
   if (process.env.PDF) { const html = await page.evaluate(() => (window as any).out.html), href = await page.evaluate(() => (document.querySelector("link[rel=stylesheet]") as HTMLLinkElement).href);
     await page.setContent(`<link rel="stylesheet" href="${href}"><style>@page{size:${w}mm ${h}mm;margin:0}</style><div id="print-root">${html}</div>`, { waitUntil: "networkidle" }); await page.pdf({ path: `${process.env.PDF}/${size}.pdf`, preferCSSPageSize: true, printBackground: true }); }
 });
+test("owner edits a bill, sends it by WhatsApp and cancels it", async ({ page }) => {
+  await signIn(page, "owner"); await page.evaluate(() => localStorage.setItem("vj_branch", "b1")); await page.goto("/pos"); await shift(page);
+  await page.getByRole("button", { name: /HB Pencil/ }).first().click(); await page.keyboard.press("F9"); await page.getByRole("button", { name: "Complete sale" }).click(); await page.getByRole("link", { name: "View bill" }).click();
+  await page.getByRole("button", { name: "WhatsApp" }).click(); await page.getByLabel("WhatsApp number").fill("071 234 5678");
+  const href = await page.getByRole("link", { name: "Open WhatsApp" }).getAttribute("href"); expect(href).toMatch(/^https:\/\/wa\.me\/94712345678\?text=/); expect(decodeURIComponent(href!)).toContain("HB Pencil"); await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Edit bill" }).click(); await page.getByLabel("Reason").fill("Wrong quantity"); await page.getByRole("button", { name: "Cancel and open again" }).click();
+  const bill = page.getByRole("region", { name: "Bill" }); await expect(bill.getByText("HB Pencil")).toBeVisible(); await bill.getByLabel(/^Quantity/).fill("3"); await page.keyboard.press("F9"); await page.getByRole("button", { name: "Complete sale" }).click(); await page.getByRole("link", { name: "View bill" }).click();
+  await page.getByRole("button", { name: "Cancel bill" }).click(); await page.getByLabel("Reason").fill("Test"); await page.getByRole("dialog").getByRole("button", { name: "Cancel bill" }).click();
+  await expect(page.getByRole("main").getByText(/Return MAIN-RET-/)).toBeVisible(); await expect(page.getByRole("button", { name: "Edit bill" })).toBeHidden();
+});
 const ROUTES = ["/app", "/pos", "/sales", "/cash-sessions", "/inventory/products", "/inventory/stock", "/inventory/labels", "/inventory/categories", "/inventory/purchases", "/inventory/suppliers", "/inventory/import", "/customers", "/customers/cu1", "/credit", "/expenses", "/branches", "/team", "/reports", "/settings", "/settings/receipt", "/settings/audit", "/settings/backups"];
 for (const width of [360, 768, 1024, 1440]) test(`every owner page fits ${width}px in English and Sinhala`, async ({ page }) => {
   const errors: string[] = []; page.on("pageerror", (e) => errors.push(e.message)); page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });

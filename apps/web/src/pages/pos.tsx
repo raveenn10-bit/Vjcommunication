@@ -3,7 +3,8 @@ import { formatLKR, parseLKR, priceCart } from "@vj/domain";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check as Tick, Minus, PauseCircle, Pencil, Plus, Printer, RotateCcw, Tag, Trash2, UserRound } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
+import { billText, WhatsApp } from "../components/actions";
 import { METHOD, printSale, type Sale } from "../components/receipt";
 import { Alert, Badge, Button, Check, cx, Dialog, Empty, Failed, Loading, Money, MoneyText, Text, useGet, useToast, when } from "../components/ui";
 import { api, ApiFail, get, newKey, qs, useAction } from "../lib/api";
@@ -81,6 +82,22 @@ export default function Pos() {
     for (const k of ["products", "shift", "sales", "dashboard", "customers", "held"]) void qc.invalidateQueries({ queryKey: [k] });
   }, [clear, qc]);
 
+  // "Edit bill" sends the items of a cancelled bill here.
+  const loc = useLocation(), nav = useNavigate(), editing = (loc.state as any)?.edit;
+  useEffect(() => {
+    if (!editing || !branchId) return;
+    let on = true;
+    void (async () => {
+      try {
+        const lines: Line[] = [];
+        for (const x of editing.items) { const p = await get<Product>(`/products/${x.productId}?branchId=${branchId}`), u = p.units.find((k) => k.label === x.unitLabel && x.unitLabel !== p.baseUnit), changed = x.priceMinor !== (u?.sellingMinor ?? p.priceMinor); lines.push({ p, unitId: u?.id ?? null, qty: x.quantity, discount: x.discountMinor, price: changed ? x.priceMinor : null, reason: changed ? "Edited bill" : "" }); }
+        const c = editing.customerId ? await get<Customer>(`/customers/${editing.customerId}`) : null;
+        if (on) { setCart(lines); setCustomer(c); setBill(0); setDone(null); setMobileCart(true); nav("/pos", { replace: true, state: null }); }
+      } catch (e) { toast(t((e as Error).message)); }
+    })();
+    return () => { on = false; };
+  }, [editing, branchId, nav, toast, t]);
+
   if (!branchId) return <div className="grid min-h-full place-content-center gap-4 p-6 text-center"><h1 className="text-lg font-semibold">{t("Which branch are you selling from?")}</h1><div className="flex flex-wrap justify-center gap-2">{me!.branches.filter((x) => x.active && x.perms.includes("sales.create")).map((x) => <Button key={x.id} kind="primary" onClick={() => setBranchId(x.id)}>{x.name}</Button>)}</div></div>;
   if (!b!.active) return <Empty>{t("This branch is not active")}</Empty>;
   if (recover) return <Recover p={recover} onFound={finish} onDrop={() => { pending.set(null); setRecover(null); }} />;
@@ -156,7 +173,7 @@ function Done({ s, onNew }: { s: Sale; onNew: () => void }) {
   return <div className="grid flex-1 content-center gap-5 p-6 text-center" role="status"><div className="mx-auto grid size-14 place-content-center rounded-full bg-good-soft text-good"><Tick className="size-7" aria-hidden /></div>
     <div><h2 className="text-lg font-semibold">{t("Bill saved")}</h2><p className="num text-mute">{s.invoiceNo} · {formatLKR(s.totalMinor)}</p></div>
     {s.payments.some((p) => p.method === "cash") && <div><p className="text-mute">{t("Change")}</p><Money v={change} className="text-4xl font-semibold" /></div>}
-    <div className="grid gap-2"><Button autoFocus kind="primary" className="min-h-12" onClick={() => printSale(s)}><Printer className="size-5" aria-hidden />{t("Print receipt")}</Button><Button className="min-h-12" onClick={onNew}>{t("New bill")}</Button><Link to={`/sales/${s.id}`} className="py-2 font-medium text-brand-ink hover:underline">{t("View bill")}</Link></div></div>;
+    <div className="grid gap-2"><Button autoFocus kind="primary" className="min-h-12" onClick={() => printSale(s)}><Printer className="size-5" aria-hidden />{t("Print receipt")}</Button><WhatsApp className="min-h-12" phone={s.customerPhone} text={billText(s)} /><Button className="min-h-12" onClick={onNew}>{t("New bill")}</Button><Link to={`/sales/${s.id}`} className="py-2 font-medium text-brand-ink hover:underline">{t("View bill")}</Link></div></div>;
 }
 
 function Recover({ p, onFound, onDrop }: { p: Pending; onFound: (s: Sale) => void; onDrop: () => void }) {

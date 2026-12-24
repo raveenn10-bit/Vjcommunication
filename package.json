@@ -12,6 +12,8 @@
     "db:migrate": "wrangler d1 migrations apply vj-pos-local --local -c wrangler.local.jsonc",
     "db:seed": "node scripts/seed-local.mjs",
     "db:reset": "node scripts/reset-local.mjs && pnpm db:migrate && pnpm db:seed",
+    "demo:setup": "wrangler d1 migrations apply vj-pos-demo --remote --env demo && node scripts/seed-local.mjs --demo",
+    "deploy:demo": "wrangler deploy --env demo",
     "dev:api": "wrangler dev --local -c wrangler.local.jsonc --port 8787",
     "dev:web": "vite apps/web --port 5173",
     "build": "vite build apps/web",

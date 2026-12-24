@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { BranchInput, BusinessInput, RoleInput, RolesInput, StaffInput, StaffPatch, TemplateInput } from "@vj/contracts";
 import { PERMISSIONS } from "@vj/domain";
-import { ApiError, audit, body, dbError, getFile, needBusiness, now, page, paged, putFile, run, sha256, uid, type Actor, type AppEnv, type Ctx, type Row } from "./lib";
+import { ApiError, audit, body, dbError, getFile, needBusiness, now, page, paged, putFile, removeOrHide, run, sha256, uid, type Actor, type AppEnv, type Ctx, type Row } from "./lib";
 import { hashPassword } from "./auth";
 
 const owners = "(SELECT COUNT(*) FROM users u JOIN user_business_roles x ON x.user_id=u.id JOIN roles r ON r.id=x.role_id WHERE u.business_id=? AND u.active=1 AND r.name='Owner' AND r.reserved=1)";
@@ -41,6 +41,13 @@ export const admin = new Hono<AppEnv>()
     return c.json({ data: { id } });
   })
 
+  .delete("/branches/:id", async (c) => {
+    const u = needBusiness(c, "settings.manage"), id = c.req.param("id"), db = c.env.DB;
+    const others = await db.prepare("SELECT COUNT(*) AS n FROM branches WHERE business_id=? AND active=1 AND id<>?").bind(u.businessId, id).first<number>("n");
+    if (!others) throw new ApiError(409, "LAST_BRANCH", "At least one active branch is needed");
+    return c.json({ data: { result: await removeOrHide(c, "branch", id, [...["user_branch_roles", "branch_prices"].map((t) => db.prepare(`DELETE FROM ${t} WHERE branch_id=? AND business_id=?`).bind(id, u.businessId)), db.prepare("DELETE FROM branches WHERE id=? AND business_id=?").bind(id, u.businessId)], [db.prepare("UPDATE branches SET active=0 WHERE id=? AND business_id=?").bind(id, u.businessId)]) } });
+  })
+
   .get("/staff", async (c) => {
     const u = needBusiness(c, "staff.manage"), { results } = await c.env.DB.prepare(`SELECT u.id, u.normalized_login AS login, u.display_name AS displayName, u.active, x.role_id AS businessRoleId, (SELECT json_group_array(json_object('branchId',branch_id,'roleId',role_id)) FROM user_branch_roles b WHERE b.user_id=u.id) AS branches,
       (SELECT MAX(last_seen) FROM sessions s WHERE s.user_id=u.id) AS lastSeen FROM users u LEFT JOIN user_business_roles x ON x.user_id=u.id WHERE u.business_id=? ORDER BY u.display_name`).bind(u.businessId).all<Row>();
@@ -75,6 +82,15 @@ export const admin = new Hono<AppEnv>()
     ]);
     return c.json({ data: { id: t.id } });
   })
+  .delete("/staff/:id", async (c) => {
+    const u = needBusiness(c, "staff.manage"), t = await target(c, c.req.param("id")), db = c.env.DB;
+    if (t.id === u.id) throw new ApiError(409, "OWN_ACCOUNT", "You cannot delete your own account");
+    // Activity rows keep only the ID, so check them too: a person with any history is switched off, not erased.
+    const used = await db.prepare("SELECT 1 AS x FROM audit_logs WHERE actor_id=? AND action<>'auth.login' LIMIT 1").bind(t.id).first();
+    const off = [db.prepare("UPDATE users SET active=0, auth_version=auth_version+1 WHERE id=?").bind(t.id)];
+    if (used) { await ownerSafe(c, [...off, audit(c, "user.hide", "user", t.id)]); return c.json({ data: { result: "hidden" } }); }
+    return c.json({ data: { result: await removeOrHide(c, "user", t.id, [...["sessions", "user_business_roles", "user_branch_roles"].map((x) => db.prepare(`DELETE FROM ${x} WHERE user_id=?`).bind(t.id)), db.prepare("DELETE FROM users WHERE id=?").bind(t.id)], off, [keepOwner(db, u.businessId)]) } });
+  })
   .post("/staff/:id/revoke-sessions", async (c) => {
     needBusiness(c, "staff.manage");
     const t = await target(c, c.req.param("id"));
@@ -100,6 +116,12 @@ export const admin = new Hono<AppEnv>()
     if (!holdsAll(u, [...i.permissions, ...JSON.parse(old.p)])) throw new ApiError(403, "FORBIDDEN", "You cannot change permissions that you do not have");
     await run(c, [db.prepare("UPDATE roles SET name=?, max_discount_bp=? WHERE id=?").bind(i.name, i.maxDiscountBp, id), db.prepare("DELETE FROM role_permissions WHERE role_id=?").bind(id), db.prepare("INSERT INTO role_permissions (role_id,permission_code) SELECT ?, value FROM json_each(?)").bind(id, JSON.stringify([...new Set(i.permissions)])), audit(c, "role.update", "role", id, { before: JSON.parse(old.p), after: i.permissions })]);
     return c.json({ data: { id } });
+  })
+
+  .delete("/roles/:id", async (c) => {
+    const u = needBusiness(c, "staff.manage"), id = c.req.param("id"), db = c.env.DB;
+    if (await db.prepare("SELECT 1 AS x FROM roles WHERE id=? AND business_id=? AND reserved=1").bind(id, u.businessId).first()) throw new ApiError(409, "RESERVED_ROLE", "The Owner role cannot be changed");
+    return c.json({ data: { result: await removeOrHide(c, "role", id, [db.prepare("DELETE FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE id=? AND business_id=?)").bind(id, u.businessId), db.prepare("DELETE FROM roles WHERE id=? AND business_id=?").bind(id, u.businessId)], null) } });
   })
 
   .get("/settings", async (c) => {
