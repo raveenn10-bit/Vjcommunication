@@ -9,7 +9,7 @@ Changing requests need an allowed `Origin` and the header `X-VJ-Client: 1`. Requ
 | POST /auth/login, /auth/logout, /auth/change-password; GET /auth/me | public / signed in |
 | GET /dashboard, /reports/:type, /reports/:type/export | reports.read (profit and cost fields need profit.read / cost.read) |
 | GET /products, /products/:id, /products/barcode/:code, /categories | any branch access |
-| POST /products, /categories; PATCH /products/:id, /categories/:id; PUT /products/:id/branch-prices/:branchId | catalog.manage |
+| POST /products, /categories; POST /products/:id/barcode; PATCH /products/:id, /categories/:id; PUT /products/:id/branch-prices/:branchId | catalog.manage |
 | GET /inventory/movements | inventory.read |
 | POST /inventory/adjustments **K**, /purchases **K**; GET /purchases; GET, POST, PATCH /suppliers | inventory.adjust |
 | GET /imports/template; POST /imports/preview, /imports/:id/commit | catalog.manage (stock also needs inventory.adjust) |

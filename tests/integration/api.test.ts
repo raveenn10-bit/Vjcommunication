@@ -163,6 +163,13 @@ describe("cash, stock and import", () => {
     const { results } = await S.db.prepare("SELECT s.product_id FROM branch_stock s LEFT JOIN (SELECT branch_id, product_id, SUM(signed_qty_base) q, SUM(signed_value_minor) v FROM stock_movements GROUP BY 1,2) m USING (branch_id, product_id) WHERE s.qty_base<>m.q OR s.inventory_value_minor<>m.v").all();
     expect(results).toHaveLength(0);
   });
+  it("creates one shop barcode per product, even when asked many times at once", async () => {
+    const a = await mkProduct(owner), b = await mkProduct(owner, { barcodes: ["4006381333931"] }), c2 = await mkProduct(owner), make = (id: string, by = owner) => by("POST", `/products/${id}/barcode`, {});
+    const r = await Promise.all([make(a), make(a), make(c2)]), codes = r.map((x) => x.data.code);
+    expect(codes[0]).toMatch(/^2\d{7}$/); expect(codes[1]).toBe(codes[0]); expect(codes[2]).not.toBe(codes[0]);
+    expect((await make(b)).data.code).toBe("4006381333931"); expect((await make(a, cashier)).status).toBe(403);
+    expect((await cashier("GET", `/products/barcode/${codes[0]}?branchId=b1`)).data.id).toBe(a);
+  });
   it("import keeps leading zeros, flags bad rows, and repeating it adds nothing", async () => {
     const head = "sku,name_en,barcode,category,kind,unit,cost,price,opening_qty,branch_code\n";
     const bad = await owner("POST", "/imports/preview", { csv: `${head}IM1,A,,,STOCK,pcs,1,x,0,\nIM1,B,,,STOCK,pcs,,5,3,NOPE\n` });

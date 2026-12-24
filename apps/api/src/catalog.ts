@@ -85,6 +85,18 @@ export const catalog = new Hono<AppEnv>()
     ]);
     return c.json({ data: { id } });
   })
+  .post("/products/:id/barcode", async (c) => {
+    // Shop-made barcode for goods that came without one: 8 digits from 20000001. Nothing happens when a barcode already exists.
+    const u = needAny(c, "catalog.manage"), id = c.req.param("id"), db = c.env.DB;
+    await run(c, [
+      db.prepare(`INSERT INTO product_barcodes (business_id, product_id, normalized_code) SELECT ?1, p.id, printf('%08d', COALESCE((SELECT MAX(CAST(normalized_code AS INTEGER)) FROM product_barcodes WHERE business_id=?1 AND normalized_code GLOB '2[0-9][0-9][0-9][0-9][0-9][0-9][0-9]'), 20000000) + 1)
+        FROM products p WHERE p.id=?2 AND p.business_id=?1 AND NOT EXISTS (SELECT 1 FROM product_barcodes WHERE product_id=p.id)`).bind(u.businessId, id),
+      db.prepare("UPDATE products SET version=version+1 WHERE id=? AND business_id=?").bind(id, u.businessId), audit(c, "product.barcode", "product", id),
+    ]);
+    const code = await db.prepare("SELECT normalized_code AS x FROM product_barcodes WHERE product_id=? AND business_id=? LIMIT 1").bind(id, u.businessId).first<string>("x");
+    if (!code) throw new ApiError(404, "NOT_FOUND", "Product not found");
+    return c.json({ data: { code } }, 201);
+  })
   .put("/products/:id/branch-prices/:branchId", async (c) => {
     const b = c.req.param("branchId"), u = need(c, "catalog.manage", b), i = await body(c, BranchPriceInput), id = c.req.param("id");
     await run(c, [
@@ -138,7 +150,7 @@ export const catalog = new Hono<AppEnv>()
   .get("/purchases", async (c) => {
     const s = scope(c, "inventory.adjust"), { limit, cursor } = page(c);
     const { results } = await c.env.DB.prepare(`SELECT p.id, p.branch_id AS branchId, b.code AS branchCode, s.name AS supplier, p.supplier_ref AS supplierRef, p.receipt_date AS receiptDate, p.total_minor AS totalMinor, p.posted_at AS postedAt,
-      (SELECT json_group_array(json_object('nameEn',x.name_en,'sku',x.sku,'quantity',i.qty_base,'lineTotalMinor',i.line_total_minor)) FROM purchase_items i JOIN products x ON x.id=i.product_id WHERE i.purchase_id=p.id) AS items
+      (SELECT json_group_array(json_object('productId',x.id,'nameEn',x.name_en,'sku',x.sku,'quantity',i.qty_base,'lineTotalMinor',i.line_total_minor)) FROM purchase_items i JOIN products x ON x.id=i.product_id WHERE i.purchase_id=p.id) AS items
       FROM purchases p JOIN suppliers s ON s.id=p.supplier_id JOIN branches b ON b.id=p.branch_id WHERE p.business_id=? AND p.branch_id ${IN} AND (?='' OR p.posted_at||p.id < ?) ORDER BY p.posted_at||p.id DESC LIMIT ?`).bind(c.var.user.businessId, s.json, cursor, cursor, limit + 1).all<Row>();
     return c.json(paged(results.map((r) => {
       const items = JSON.parse(r.items) as Row[], see = can(c.var.user, "cost.read", r.branchId);

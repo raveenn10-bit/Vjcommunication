@@ -14,9 +14,9 @@ test("cashier scans, sells and prints using the keyboard", async ({ page }) => {
   await page.addInitScript(() => { (window as any).printed = []; window.print = () => (window as any).printed.push(document.getElementById("print-root")!.innerText); });
   await signIn(page, "cashier"); await expect(page).toHaveURL(/\/pos$/); await shift(page);
   const box = page.getByRole("searchbox"); await box.click();
-  await page.keyboard.type("2000000000006", { delay: 5 }); await page.keyboard.press("Enter");
+  await page.keyboard.type("2000000000060", { delay: 5 }); await page.keyboard.press("Enter");
   const bill = page.getByRole("region", { name: "Bill" }); await expect(bill.getByText("Ballpoint Pen Blue")).toBeVisible();
-  await page.keyboard.type("2000000000006", { delay: 5 }); await page.keyboard.press("Enter");
+  await page.keyboard.type("2000000000060", { delay: 5 }); await page.keyboard.press("Enter");
   await expect(bill.getByLabel(/^Quantity/)).toHaveValue("2");
   await page.keyboard.type("9999999999999"); await page.keyboard.press("Enter"); await expect(page.getByRole("alert")).toContainText("No product has this barcode");
   await page.keyboard.press("F9"); await page.getByLabel("Cash received").fill("100");
@@ -51,7 +51,20 @@ test("manager returns an item", async ({ page }) => {
   const d = page.getByRole("dialog"); await d.getByLabel("Quantity").first().selectOption("1"); await d.getByLabel("Reason").fill("Faulty"); await d.getByRole("button", { name: "Save return" }).click();
   await expect(page.getByRole("main").getByText(/Return MAIN-RET-/)).toBeVisible();
 });
-const ROUTES = ["/app", "/pos", "/sales", "/cash-sessions", "/inventory/products", "/inventory/stock", "/inventory/categories", "/inventory/purchases", "/inventory/suppliers", "/inventory/import", "/customers", "/customers/cu1", "/credit", "/expenses", "/branches", "/team", "/reports", "/settings", "/settings/receipt", "/settings/audit", "/settings/backups"];
+for (const [size, w, h] of [["30x15", 30, 15], ["40x20", 40, 20]] as const) test(`prints ${size} mm barcode labels, one on each page`, async ({ page }) => {
+  await page.addInitScript(() => { window.print = () => { const r = document.getElementById("print-root")!; (window as any).out = { html: r.innerHTML, css: [...document.querySelectorAll("style")].map((s) => s.textContent).join(""), n: r.querySelectorAll(".label").length }; }; });
+  await signIn(page, "owner"); await page.evaluate(() => localStorage.setItem("vj_branch", "b1")); await page.goto("/inventory/labels");
+  await page.getByLabel("Label size").selectOption(size); const box = page.getByRole("searchbox");
+  await box.fill("2000000000060"); await box.press("Enter"); await expect(page.getByRole("main").getByText("Ballpoint Pen Blue").first()).toBeVisible();
+  await box.fill("PH-GLS"); await box.press("Enter"); const make = page.getByRole("button", { name: "Create barcode" }), made = page.locator(".label").filter({ hasText: "20000001" });
+  await expect(make.or(made)).toBeVisible(); if (await make.isVisible()) await make.click(); await expect(made).toBeVisible();
+  await page.getByLabel("Labels", { exact: true }).first().fill("3"); await page.getByRole("button", { name: /^Print/ }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).out?.n)).toBe(4);
+  const css = await page.evaluate(() => (window as any).out.css); expect(css).toContain(`@page{size:${w}mm ${h}mm;margin:0}`);
+  if (process.env.PDF) { const html = await page.evaluate(() => (window as any).out.html), href = await page.evaluate(() => (document.querySelector("link[rel=stylesheet]") as HTMLLinkElement).href);
+    await page.setContent(`<link rel="stylesheet" href="${href}"><style>@page{size:${w}mm ${h}mm;margin:0}</style><div id="print-root">${html}</div>`, { waitUntil: "networkidle" }); await page.pdf({ path: `${process.env.PDF}/${size}.pdf`, preferCSSPageSize: true, printBackground: true }); }
+});
+const ROUTES = ["/app", "/pos", "/sales", "/cash-sessions", "/inventory/products", "/inventory/stock", "/inventory/labels", "/inventory/categories", "/inventory/purchases", "/inventory/suppliers", "/inventory/import", "/customers", "/customers/cu1", "/credit", "/expenses", "/branches", "/team", "/reports", "/settings", "/settings/receipt", "/settings/audit", "/settings/backups"];
 for (const width of [360, 768, 1024, 1440]) test(`every owner page fits ${width}px in English and Sinhala`, async ({ page }) => {
   const errors: string[] = []; page.on("pageerror", (e) => errors.push(e.message)); page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   await page.setViewportSize({ width, height: 800 }); await signIn(page, "owner"); errors.length = 0;

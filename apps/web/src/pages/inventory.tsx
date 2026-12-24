@@ -1,7 +1,8 @@
 import { businessDate, formatLKR, parseLKR } from "@vj/domain";
 import { useQueryClient } from "@tanstack/react-query";
-import { Download, Plus, Trash2, Upload } from "lucide-react";
+import { Barcode, Download, Plus, Trash2, Upload } from "lucide-react";
 import { useState } from "react";
+import { useNavigate } from "react-router";
 import { Alert, Badge, BranchPick, Button, Check, Dialog, Empty, List, Load, Money, MoneyText, Page, Pick, Search, Table, Text, useGet, useToast, when } from "../components/ui";
 import { api, download, get, qs, useAction } from "../lib/api";
 import { useMe, useSession } from "../lib/session";
@@ -67,9 +68,9 @@ export function Import() {
       <Table<any> caption={t("Preview")} empty="" rows={pre.rows} cols={[{ label: t("Row"), cell: (r) => <span className="num">{r.rowNo}</span> }, { label: t("SKU"), cell: (r) => <span className="num">{r.sku}</span> }, { label: t("Name"), cell: (r) => r.nameEn }, { label: t("Price"), right: true, cell: (r) => <Money v={r.price} /> }, { label: t("Opening stock"), right: true, cell: (r) => <span className="num">{r.qty}</span> }, { label: t("Check"), cell: (r) => (r.errors.length ? <span className="text-bad">{r.errors.map((e: string) => t(e)).join("; ")}</span> : <Badge tone="good">{t("OK")}</Badge>) }]} /></div>}</Page>;
 }
 export function Purchases() {
-  const { t, branchId, can, lang } = useSession(), [box, setBox] = useState(false), [view, setView] = useState<any>(null), cost = can("cost.read");
+  const { t, branchId, can, lang } = useSession(), nav = useNavigate(), [box, setBox] = useState(false), [view, setView] = useState<any>(null), cost = can("cost.read");
   return <Page title={t("Purchases")} actions={<Button kind="primary" onClick={() => setBox(true)}><Plus className="size-4" aria-hidden />{t("Receive stock")}</Button>}><div className="panel"><List<any> k="purchases" path={`/purchases${qs({ branchId })}`} caption={t("Purchases")} empty={t("No purchases yet")} onRow={setView} cols={[{ label: t("Supplier"), cell: (r) => r.supplier }, { label: t("Supplier bill no"), cell: (r) => <span className="num">{r.supplierRef}</span> }, { label: t("Date"), cell: (r) => <span className="num">{r.receiptDate}</span> }, { label: t("Branch"), cell: (r) => r.branchCode }, { label: t("Items"), right: true, cell: (r) => <span className="num">{r.items.length}</span> }, ...(cost ? [{ label: t("Total"), right: true, cell: (r: any) => <Money v={r.totalMinor} className="font-semibold" /> }] : [])]} /></div>
-    {view && <Dialog title={`${view.supplier} ${view.supplierRef}`} onClose={() => setView(null)}><p className="mb-3 text-mute">{when(view.postedAt, lang)}</p><Table<any> caption={t("Items")} empty="" rows={view.items} cols={[{ label: t("Product"), cell: (r) => r.nameEn }, { label: t("Quantity"), right: true, cell: (r) => <span className="num">{r.quantity}</span> }, ...(cost ? [{ label: t("Amount"), right: true, cell: (r: any) => <Money v={r.lineTotalMinor} /> }] : [])]} /></Dialog>}{box && <NewPurchase onClose={() => setBox(false)} />}</Page>;
+    {view && <Dialog title={`${view.supplier} ${view.supplierRef}`} onClose={() => setView(null)} foot={<Button onClick={() => nav("/inventory/labels", { state: { items: view.items.map((x: any) => ({ id: x.productId, n: x.quantity })) } })}><Barcode className="size-4" aria-hidden />{t("Print barcode labels")}</Button>}><p className="mb-3 text-mute">{when(view.postedAt, lang)}</p><Table<any> caption={t("Items")} empty="" rows={view.items} cols={[{ label: t("Product"), cell: (r) => r.nameEn }, { label: t("Quantity"), right: true, cell: (r) => <span className="num">{r.quantity}</span> }, ...(cost ? [{ label: t("Amount"), right: true, cell: (r: any) => <Money v={r.lineTotalMinor} /> }] : [])]} /></Dialog>}{box && <NewPurchase onClose={() => setBox(false)} />}</Page>;
 }
 function NewPurchase({ onClose }: { onClose: () => void }) {
   const { t, branchId } = useSession(), refresh = useRefresh(), toast = useToast(), sup = useGet<any[]>("suppliers", "/suppliers"), [b, setB] = useState(branchId), [f, setF] = useState({ s: "", ref: "", date: businessDate() }), [rows, setRows] = useState<{ p: Product; q: string; v: string }[]>([]), [q, setQ] = useState("");

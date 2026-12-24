@@ -1,4 +1,5 @@
-// Invented demo data for the LOCAL emulator only (--local is fixed below). Branches, people, phones, prices and sales are not real.
+// Demo data for the LOCAL emulator only (--local is fixed below). The Wattala address and phone come from the shop seal;
+// everything else (second branch, people, prices, costs, stock, sales) is invented.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -6,12 +7,12 @@ import { bootstrap, hashPassword, insert, q } from "./bootstrap-lib.mjs";
 
 const PASSWORD = "demo-password-1";
 const { sql, id } = bootstrap({ businessName: "VJ Communication & Book Shop", ownerLogin: "owner", ownerName: "Demo Owner", ownerPassword: PASSWORD, ids: { biz: "vj", owner: "u-owner", rOwner: "r-owner", rManager: "r-manager", rCashier: "r-cashier", tpl: "tpl", tv: "tv1" } });
-const t0 = Date.now(), iso = (ms) => new Date(ms).toISOString(), day = (ms) => iso(ms + 19800000).slice(0, 10), B = [["b1", "MAIN", "Demo Main Branch"], ["b2", "TWN", "Demo Town Branch"]];
+const t0 = Date.now(), iso = (ms) => new Date(ms).toISOString(), day = (ms) => iso(ms + 19800000).slice(0, 10), B = [["b1", "MAIN", "Wattala", "No. 292 Hendala Road, Wattala", "+94 72 742 1655"], ["b2", "TWN", "Demo Town Branch", "Demo address", "000 000 0000"]];
 let seed = 7; const rnd = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
-for (const [bid, code, name] of B) sql.push(insert("branches", { id: bid, business_id: id.biz, code, name, address: "Demo address", phone: "000 000 0000", created_at: iso(t0) }));
+for (const [bid, code, name, address, phone] of B) sql.push(insert("branches", { id: bid, business_id: id.biz, code, name, address, phone, created_at: iso(t0) }));
 const user = (uid, login, name, rows) => { sql.push(insert("users", { id: uid, business_id: id.biz, normalized_login: login, password_hash: hashPassword(PASSWORD), display_name: name, created_at: iso(t0) })); for (const [b, r] of rows) sql.push(insert("user_branch_roles", { business_id: id.biz, user_id: uid, branch_id: b, role_id: r })); };
 user("u-manager", "manager", "Demo Manager", [["b1", "r-manager"]]); user("u-cashier", "cashier", "Demo Cashier", [["b1", "r-cashier"]]); user("u-cashier2", "cashier2", "Demo Cashier Two", [["b2", "r-cashier"]]);
-const cats = ["Books", "Pens & Pencils", "Paper", "School Items", "Phone Accessories", "Services"];
+const cats = ["Books", "Pens & Pencils", "Paper", "School Items", "Phone Accessories", "Printout", "Photocopy", "Photo Print", "Scan", "Other Services"];
 cats.forEach((n, k) => sql.push(insert("categories", { id: `c${k}`, business_id: id.biz, name: n })));
 // sku, English, Sinhala, category, unit, cost, price (rupees), opening, reorder level
 const P = [
@@ -22,19 +23,22 @@ const P = [
   ["SC-GLU", "Glue Stick 21g", "ගම් ස්ටික් 21g", 3, "pcs", 95, 150, 85, 25], ["SC-GEO", "Geometry Box", "ජ්‍යාමිතික පෙට්ටිය", 3, "pcs", 380, 550, 28, 10], ["SC-SCS", "School Scissors", "කතුර", 3, "pcs", 130, 200, 8, 12], ["SC-ERS", "Eraser", "මකනය", 3, "pcs", 14, 25, 300, 60], ["SC-RUL", "Ruler 30cm", "අඩි කෝදුව 30cm", 3, "pcs", 40, 70, 110, 30],
   ["PH-USC", "USB-C Cable 1m", "USB-C කේබලය", 4, "pcs", 380, 750, 26, 10], ["PH-CHG", "Phone Charger 20W", "දුරකථන චාජරය 20W", 4, "pcs", 1250, 1950, 14, 5], ["PH-EAR", "Wired Earphones", "ඉයර්ෆෝන්", 4, "pcs", 420, 790, 5, 8], ["PH-GLS", "Screen Protector", "තිර ආවරණය", 4, "pcs", 90, 350, 55, 15],
 ];
-const S = [["SV-CBW", "Photocopy A4 B&W", "ඡායා පිටපත් A4", "page", 4, 10], ["SV-PBW", "Print A4 B&W", "මුද්‍රණය A4", "page", 6, 20], ["SV-PCL", "Print A4 Colour", "වර්ණ මුද්‍රණය A4", "page", 28, 60], ["SV-LAM", "Laminating A4", "ලැමිනේට් A4", "sheet", 45, 120], ["SV-BND", "Spiral Binding", "ස්පයිරල් බයින්ඩින්", "book", 110, 250], ["SV-TYP", "Typing per page", "ටයිප් කිරීම", "page", null, 100]];
+// sku, English, Sinhala, category, unit, cost, price. The shop's own service list, with prices still to be confirmed.
+const S = [["SV-PBW", "Printout A4 B&W", "ප්‍රින්ට් අවුට් A4 කළු-සුදු", 5, "page", 6, 20], ["SV-PCL", "Printout A4 Colour", "ප්‍රින්ට් අවුට් A4 වර්ණ", 5, "page", 28, 60], ["SV-CBW", "Photocopy A4 B&W", "ඡායා පිටපත් A4", 6, "page", 4, 10], ["SV-PHO", "Photo Print 4x6", "ඡායාරූප මුද්‍රණය 4x6", 7, "photo", 30, 80], ["SV-SCN", "Scan", "ස්කෑන් කිරීම", 8, "page", null, 30],
+  ["SV-LAM", "Laminating A4", "ලැමිනේට් A4", 9, "sheet", 45, 120], ["SV-BND", "Spiral Binding", "ස්පයිරල් බයින්ඩින්", 9, "book", 110, 250], ["SV-TYP", "Typing per page", "ටයිප් කිරීම", 9, "page", null, 100]];
+const ean = (d) => d + ((10 - ([...d].reduce((n, x, i) => n + x * (i % 2 ? 3 : 1), 0) % 10)) % 10);
 const prod = [];
 P.forEach(([sku, en, si, c, unit, cost, price, open, min], k) => {
   const pid = `p${k}`; prod.push({ pid, sku, en, si, unit, kind: "STOCK", cost: cost * 100, price: price * 100 });
   sql.push(insert("products", { id: pid, business_id: id.biz, sku, name_en: en, name_si: si, kind: "STOCK", category_id: `c${c}`, base_unit: unit, selling_minor: price * 100, default_cost_minor: cost * 100, min_qty: min, created_at: iso(t0), updated_at: iso(t0) }));
-  sql.push(insert("product_barcodes", { business_id: id.biz, product_id: pid, normalized_code: `20000000${String(k + 1).padStart(5, "0")}` }));
+  if (sku !== "PH-GLS") sql.push(insert("product_barcodes", { business_id: id.biz, product_id: pid, normalized_code: ean(`20000000${String(k + 1).padStart(4, "0")}`) }));
   if (sku.startsWith("PN-")) sql.push(insert("product_units", { id: `un${k}`, business_id: id.biz, product_id: pid, label: "box of 10", multiplier: 10, selling_minor: 32000 }));
   for (const [bid] of B) { const n = bid === "b1" ? open : Math.ceil(open / 2); sql.push(insert("stock_movements", { id: `m-${bid}-${k}`, business_id: id.biz, branch_id: bid, product_id: pid, signed_qty_base: n, signed_value_minor: n * cost * 100, kind: "OPENING", source_type: "SEED", source_id: "seed", source_line_id: `${bid}-${k}`, reason: "Demo opening stock", actor_id: id.owner, created_at: iso(t0 - 20 * 86400000) })); }
 });
-S.forEach(([sku, en, si, unit, cost, price], k) => { const pid = `s${k}`; prod.push({ pid, sku, en, si, unit, kind: "SERVICE", cost: cost == null ? null : cost * 100, price: price * 100 }); sql.push(insert("products", { id: pid, business_id: id.biz, sku, name_en: en, name_si: si, kind: "SERVICE", category_id: "c5", base_unit: unit, selling_minor: price * 100, default_cost_minor: cost == null ? null : cost * 100, created_at: iso(t0), updated_at: iso(t0) })); });
+S.forEach(([sku, en, si, cat, unit, cost, price], k) => { const pid = `s${k}`; prod.push({ pid, sku, en, si, unit, kind: "SERVICE", cost: cost == null ? null : cost * 100, price: price * 100 }); sql.push(insert("products", { id: pid, business_id: id.biz, sku, name_en: en, name_si: si, kind: "SERVICE", category_id: `c${cat}`, base_unit: unit, selling_minor: price * 100, default_cost_minor: cost == null ? null : cost * 100, created_at: iso(t0), updated_at: iso(t0) })); });
 sql.push(insert("customers", { id: "cu1", business_id: id.biz, name: "Demo School Office", phone_normalized: "0700000001", credit_limit_minor: 5000000, created_at: iso(t0) }), insert("customers", { id: "cu2", business_id: id.biz, name: "Demo Tuition Class", phone_normalized: "0700000002", credit_limit_minor: 2000000, created_at: iso(t0) }), insert("customers", { id: "cu3", business_id: id.biz, name: "Demo Customer", phone_normalized: "0700000003", created_at: iso(t0) }));
 sql.push(insert("suppliers", { id: "sp1", business_id: id.biz, name: "Demo Stationery Supplier", phone: "0700000009" }));
-const no = { b1: 0, b2: 0 }, ident = (b, cashier, cust) => JSON.stringify({ businessName: "VJ Communication & Book Shop", legalName: "", logoAssetId: "logo", branchName: b[2], address: "Demo address", phone: "000 000 0000", cashier, customer: cust });
+const no = { b1: 0, b2: 0 }, ident = (b, cashier, cust) => JSON.stringify({ businessName: "VJ Communication & Book Shop", legalName: "", logoAssetId: "logo", branchName: b[2], address: b[3], phone: b[4], cashier, customer: cust });
 for (let d = 13; d >= 0; d--) for (const b of B) {
   const cashier = b[0] === "b1" ? ["u-cashier", "Demo Cashier"] : ["u-cashier2", "Demo Cashier Two"], base = Date.parse(`${day(t0 - d * 86400000)}T03:00:00Z`), sess = `ses-${b[0]}-${d}`; let cashIn = 0;
   sql.push(insert("cash_sessions", { id: sess, business_id: id.biz, branch_id: b[0], cashier_id: cashier[0], opened_at: iso(base), opening_float_minor: 500000, status: "OPEN" }));

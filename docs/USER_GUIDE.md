@@ -25,6 +25,14 @@ Change the language at the top right (සිං / EN).
 - **Staff**: add people, choose their role in each branch, or set a new password.
 - **Receipt design**: choose the paper size and test print before **Save and use**.
 
+## Barcode labels
+**Inventory > Barcode labels** prints on 30 x 15 mm and 40 x 20 mm rolls (one label across).
+1. Choose the label size. Scan or search the products and enter how many labels each needs. From a purchase, **Print barcode labels** fills this in for you.
+2. If an item has no barcode, choose **Create barcode**.
+3. **Print**. In the print window choose the label printer, the same label size, margins **None**, scale **100%**.
+
+The first time, set the same size in the printer's own driver (width 30 height 15, or width 40 height 20, gap labels), then print one label and scan it.
+
 ## Printer
 Install the printer's own driver. In the print window choose that printer, margins **None**, scale **100%**, and turn off headers and footers. The system cannot open a cash drawer or print without the print window.
 

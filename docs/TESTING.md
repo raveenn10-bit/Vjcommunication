@@ -5,8 +5,8 @@ Last run: 24 December 2026, on the local emulator (Miniflare D1/R2) and Chromium
 | Suite | Result | Covers |
 |---|---|---|
 | Typecheck, lint, build | Pass | All packages |
-| `pnpm test` | 38 of 38 | See below |
-| `pnpm test:e2e` | 8 of 8 | Scan, sell and print by keyboard; answer lost after saving (one bill only); hold and reopen; return; 21 owner pages at 360, 768, 1024 and 1440 px in English and Sinhala with no sideways overflow or script errors |
+| `pnpm test` | 41 of 41 | See below |
+| `pnpm test:e2e` | 10 of 10 | Barcode labels in both sizes, one on each page; Scan, sell and print by keyboard; answer lost after saving (one bill only); hold and reopen; return; 22 owner pages at 360, 768, 1024 and 1440 px in English and Sinhala with no sideways overflow or script errors |
 
 ## Acceptance gates
 | Gate | Evidence |
@@ -25,7 +25,8 @@ Last run: 24 December 2026, on the local emulator (Miniflare D1/R2) and Chromium
 | Import: leading zeros, bad rows, repeated save | `cash, stock and import` tests |
 | Old receipts keep their design, tax and name | `reports and receipts` tests |
 | Branch totals equal the whole, across report types | `reports and receipts` tests |
+| Barcode labels: EAN-13 and shop barcodes on 30 x 15 and 40 x 20 mm | Printed to PDF, turned into black-and-white images at 203 and 300 dpi, read back correctly with ZXing |
 | Backup checksum and contents | Tested. **Restore is not rehearsed** |
 
 ## Not tested yet
-Real thermal printer, scanner, cash drawer and phones; install on Android and iPhone; Safari and Firefox; screen readers and a full WCAG review; speed with 10,000 products and 50,000 sales; anything on real Cloudflare services.
+Real receipt and label printers, scanner, cash drawer and phones; install on Android and iPhone; Safari and Firefox; screen readers and a full WCAG review; speed with 10,000 products and 50,000 sales; anything on real Cloudflare services.
