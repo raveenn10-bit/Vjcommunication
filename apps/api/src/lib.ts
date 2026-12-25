@@ -15,7 +15,7 @@ export const DEMO_COOKIE = "vj_demo";
  * Sign-in and owner setup always use the real database, so a real password is never checked against demo data.
  */
 export function pickDatabase(req: Request, env: Bindings): Bindings {
-  const on = !!env.DEMO_DB && /(?:^|;\s*)vj_demo=[^;]/.test(req.headers.get("Cookie") ?? "") && !/\/auth\/(login|setup)$/.test(new URL(req.url).pathname);
+  const on = !!env.DEMO_DB && /(?:^|;\s*)vj_demo=[^;]/.test(req.headers.get("Cookie") ?? "") && !/\/auth\/(login|setup|device|pin-login)$/.test(new URL(req.url).pathname);
   return on ? { ...env, DB: env.DEMO_DB!, DEMO_DB: undefined, ASSETS_BUCKET: undefined, DEMO_MODE: true } : { ...env, DEMO_MODE: false };
 }
 

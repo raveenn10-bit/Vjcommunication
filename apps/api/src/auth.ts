@@ -1,11 +1,11 @@
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
-import { LoginInput, PasswordInput, SetupInput } from "@vj/contracts";
+import { LoginInput, PasswordInput, PinInput, PinLoginInput, SetupInput } from "@vj/contracts";
 import { ApiError, audit, body, DEMO_COOKIE, now, run, sha256, uid, type Actor, type AppEnv, type Ctx, type Row } from "./lib";
 
 // 100,000 is the most PBKDF2 iterations that Workers' Web Crypto accepts.
-const ITER = 100_000, HOURS = 12, COOKIE = "vj_session";
+const ITER = 100_000, HOURS = 12, COOKIE = "vj_session", DEVICE = "vj_device", DEVICE_DAYS = 180, PIN_TRIES = 5;
 const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 async function derive(pw: string, salt: Uint8Array, iterations: number) {
@@ -26,11 +26,12 @@ async function verifyPassword(pw: string, stored: string) {
 const DUMMY = `pbkdf2$${ITER}$${b64(new Uint8Array(16))}$${b64(new Uint8Array(32))}`;
 
 const cookieName = (c: Ctx) => (c.env.DEMO_MODE ? DEMO_COOKIE : COOKIE);
-async function startSession(c: Ctx, userId: string, authVersion: number, name = cookieName(c), db = c.env.DB) {
-  const token = b64(crypto.getRandomValues(new Uint8Array(32))).replace(/[+/=]/g, (x) => ({ "+": "-", "/": "_", "=": "" })[x]!);
+const newToken = () => b64(crypto.getRandomValues(new Uint8Array(32))).replace(/[+/=]/g, (x) => ({ "+": "-", "/": "_", "=": "" })[x]!);
+async function startSession(c: Ctx, userId: string, authVersion: number, name = cookieName(c), db = c.env.DB, via = "password") {
+  const token = newToken();
   const t = now(), exp = new Date(Date.now() + HOURS * 3600_000).toISOString();
   setCookie(c, name, token, { httpOnly: true, sameSite: "Strict", secure: c.env.ENVIRONMENT !== "local", path: "/", maxAge: HOURS * 3600 });
-  return db.prepare("INSERT INTO sessions (token_hash, user_id, auth_version, expires_at, last_seen, created_at) VALUES (?,?,?,?,?,?)").bind(await sha256(token), userId, authVersion, exp, t, t);
+  return db.prepare("INSERT INTO sessions (token_hash, user_id, auth_version, expires_at, last_seen, created_at, via) VALUES (?,?,?,?,?,?,?)").bind(await sha256(token), userId, authVersion, exp, t, t, via);
 }
 
 export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
@@ -80,6 +81,34 @@ export const publicAuth = new Hono<AppEnv>().post("/auth/login", async (c) => {
   return c.json({ data: { ok: true } });
 });
 
+const deviceHash = async (c: Ctx) => { const d = getCookie(c, DEVICE); return d ? sha256(d) : null; };
+/** People who set a PIN on this device. Without the device's own secret cookie the list is empty. */
+publicAuth.get("/auth/device", async (c) => {
+  const h = await deviceHash(c);
+  const { results } = h ? await c.env.DB.prepare("SELECT u.id, u.display_name AS name FROM device_pins d JOIN users u ON u.id=d.user_id WHERE d.device_hash=? AND d.expires_at>? AND d.failed<? AND u.active=1 AND u.auth_version=d.auth_version ORDER BY u.display_name").bind(h, now(), PIN_TRIES).all<Row>() : { results: [] };
+  return c.json({ data: results });
+});
+publicAuth.post("/auth/pin-login", async (c) => {
+  const i = await body(c, PinLoginInput), db = c.env.DB, h = await deviceHash(c), gone = new ApiError(401, "PIN_OFF", "Use your password to sign in");
+  if (!h) throw gone;
+  // The try is counted before the PIN is checked, so parallel guesses cannot get extra tries.
+  const d = await db.prepare(`UPDATE device_pins SET failed=failed+1 WHERE device_hash=? AND user_id=? AND failed<? AND expires_at>? RETURNING pin_hash, auth_version, failed`).bind(h, i.userId, PIN_TRIES, now()).first<Row>();
+  const u = d && await db.prepare("SELECT id, business_id FROM users WHERE id=? AND active=1 AND auth_version=?").bind(i.userId, d.auth_version).first<Row>();
+  if (!d || !u) throw gone;
+  if (!(await verifyPassword(i.pin, d.pin_hash))) {
+    const left = PIN_TRIES - d.failed;
+    if (left > 0) throw new ApiError(401, "BAD_PIN", "Wrong PIN", { left });
+    await db.batch([db.prepare("DELETE FROM device_pins WHERE device_hash=? AND user_id=?").bind(h, i.userId), db.prepare("INSERT INTO audit_logs (id,business_id,actor_id,action,target_type,target_id,request_id,created_at) VALUES (?,?,?,?,?,?,?,?)").bind(uid(), u.business_id, u.id, "auth.pin_blocked", "user", u.id, c.var.requestId, now())]);
+    throw gone;
+  }
+  await db.batch([
+    db.prepare("UPDATE device_pins SET failed=0 WHERE device_hash=? AND user_id=?").bind(h, u.id),
+    db.prepare("DELETE FROM sessions WHERE user_id=? AND (expires_at < ? OR revoked_at IS NOT NULL)").bind(u.id, now()),
+    await startSession(c, u.id, d.auth_version, COOKIE, db, "pin"),
+    db.prepare("INSERT INTO audit_logs (id,business_id,actor_id,action,target_type,target_id,request_id,created_at) VALUES (?,?,?,?,?,?,?,?)").bind(uid(), u.business_id, u.id, "auth.login", "user", u.id, c.var.requestId, now()),
+  ]);
+  return c.json({ data: { ok: true } });
+});
 publicAuth.post("/auth/setup", async (c) => {
   const i = await body(c, SetupInput), db = c.env.DB, h = await sha256(i.token), t = now(), id = uid();
   const s = await db.prepare("SELECT business_id, role_id, used_at FROM setup_tokens WHERE token_hash=? AND expires_at>?").bind(h, t).first<Row>();
@@ -100,6 +129,26 @@ export const auth = new Hono<AppEnv>()
     deleteCookie(c, cookieName(c), { path: "/" });
     return c.json({ data: { ok: true } });
   })
+  .post("/auth/pin", async (c) => {
+    // Setting a PIN needs the password, or a password sign-in within the last 10 minutes: an unlocked till is not enough.
+    const i = await body(c, PinInput), u = c.var.user, db = c.env.DB, t = now();
+    if (c.env.DEMO_MODE) throw new ApiError(409, "NO_DEMO", "Turn demo mode off first");
+    const s = await db.prepare("SELECT s.via, s.created_at, u.password_hash, u.auth_version FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?").bind(u.tokenHash).first<Row>();
+    const fresh = s!.via === "password" && Date.now() - Date.parse(s!.created_at) < 600_000;
+    if (!fresh && !(i.password && await verifyPassword(i.password, s!.password_hash))) throw new ApiError(422, "VALIDATION", "Enter your password to set a PIN", { fieldErrors: { password: "Not correct" } });
+    const token = getCookie(c, DEVICE) ?? newToken(), exp = new Date(Date.now() + DEVICE_DAYS * 86400_000).toISOString();
+    setCookie(c, DEVICE, token, { httpOnly: true, sameSite: "Strict", secure: c.env.ENVIRONMENT !== "local", path: "/", maxAge: DEVICE_DAYS * 86400 });
+    await run(c, [
+      db.prepare("DELETE FROM device_pins WHERE expires_at<? OR (device_hash=? AND user_id=?)").bind(t, await sha256(token), u.id),
+      db.prepare("INSERT INTO device_pins (device_hash,user_id,pin_hash,auth_version,expires_at,created_at) VALUES (?,?,?,?,?,?)").bind(await sha256(token), u.id, await hashPassword(i.pin), s!.auth_version, exp, t), audit(c, "auth.pin_set", "user", u.id),
+    ]);
+    return c.json({ data: { ok: true } });
+  })
+  .delete("/auth/pin", async (c) => {
+    const h = await deviceHash(c);
+    if (h) await run(c, [c.env.DB.prepare("DELETE FROM device_pins WHERE device_hash=? AND user_id=?").bind(h, c.var.user.id), audit(c, "auth.pin_remove", "user", c.var.user.id)]);
+    return c.json({ data: { ok: true } });
+  })
   .post("/auth/demo", async (c) => {
     // Only a real owner can switch it on. They act as the demo owner in the demo database; their real sign-in stays as it is.
     const u = c.var.user, demo = c.env.DEMO_DB;
@@ -114,7 +163,10 @@ export const auth = new Hono<AppEnv>()
   .get("/auth/me", async (c) => {
     const u = c.var.user;
     const b = await c.env.DB.prepare("SELECT display_name, locale, logo_asset_id, tax_policy_json, version FROM businesses WHERE id=?").bind(u.businessId).first<Row>();
+    const h = await deviceHash(c), here = c.env.DEMO_MODE ? null : await c.env.DB.prepare("SELECT via='password' AND created_at>?1 AS fresh, EXISTS (SELECT 1 FROM device_pins d WHERE d.device_hash=?2 AND d.user_id=?3 AND d.failed<?4 AND d.expires_at>?5 AND d.auth_version=sessions.auth_version) AS pin FROM sessions WHERE token_hash=?6")
+      .bind(new Date(Date.now() - 600_000).toISOString(), h ?? "", u.id, PIN_TRIES, now(), u.tokenHash).first<Row>();
     return c.json({ data: {
+      pinSet: !!here?.pin, freshPassword: !!here?.fresh,
       id: u.id, login: u.login, displayName: u.displayName, isOwner: u.isOwner, roleName: u.roleName, businessPerms: [...u.businessPerms],
       branches: [...u.branches.values()].map((x) => ({ ...x, perms: [...x.perms] })),
       business: { displayName: b!.display_name, locale: b!.locale, logoAssetId: b!.logo_asset_id, tax: JSON.parse(b!.tax_policy_json), version: b!.version }, environment: c.env.ENVIRONMENT, demoMode: !!c.env.DEMO_MODE, demoAvailable: u.isOwner && !!c.env.DEMO_DB,

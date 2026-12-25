@@ -2,6 +2,9 @@
 
 Change the language at the top right (සිං / EN).
 
+## PIN
+The first time on a phone or computer, sign in with the password and choose a 4-digit PIN. After that, only the 4 digits are needed on that device. Tap the **lock** at the top when you leave the till. Several people can each have their own PIN on one till. After 5 wrong tries the password is needed again. Change or remove the PIN in **Settings**.
+
 ## Cashier
 1. **Sell (විකුණන්න)**: choose **Open shift** and enter the cash in the drawer.
 2. Scan, or type a name and press Enter. Change the quantity in the bill.

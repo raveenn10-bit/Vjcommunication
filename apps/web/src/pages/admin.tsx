@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Download, Plus, Printer } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DeleteButton } from "../components/actions";
+import { SetPin } from "../components/pin";
 import { printNode, Receipt, type Sale } from "../components/receipt";
 import { Alert, Badge, Button, Check, Dialog, List, Load, Page, Pick, Table, Text, useGet, useToast, when } from "../components/ui";
 import { api, download, useAction } from "../lib/api";
@@ -42,7 +43,7 @@ function RoleForm({ r, onClose }: { r: any; onClose: () => void }) {
 }
 export function Settings() {
   const { t, biz } = useSession();
-  return <Page title={t("Settings")}><div className="grid items-start gap-4 lg:grid-cols-2">{biz("settings.manage") && <Business />}<div className="grid gap-4"><Password /><section className="panel grid gap-2 p-4"><h2 className="font-semibold">{t("Install on this device")}</h2><p>{t("Android: open the browser menu and choose Install app. iPhone: tap Share, then Add to Home Screen.")}</p></section></div></div></Page>;
+  return <Page title={t("Settings")}><div className="grid items-start gap-4 lg:grid-cols-2">{biz("settings.manage") && <Business />}<div className="grid gap-4"><PinCard /><Password /><section className="panel grid gap-2 p-4"><h2 className="font-semibold">{t("Install on this device")}</h2><p>{t("Android: open the browser menu and choose Install app. iPhone: tap Share, then Add to Home Screen.")}</p></section></div></div></Page>;
 }
 function Business() { const q = useGet<any>("settings", "/settings"); return <section className="panel p-4"><Load q={q}>{(d) => <BusinessForm key={d.version} d={d} />}</Load></section>; }
 function BusinessForm({ d }: { d: any }) {
@@ -51,6 +52,11 @@ function BusinessForm({ d }: { d: any }) {
   return <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void s.run(); }}><h2 className="font-semibold">{t("Business")}</h2><Alert error={s.error ?? up.error} /><Text required label={t("Business name")} value={f.displayName} onValue={(displayName) => setF({ ...f, displayName })} /><Text label={t("Registered name, if different")} value={f.legalName} onValue={(legalName) => setF({ ...f, legalName })} /><Pick label={t("Default language")} value={f.locale} onValue={(locale) => setF({ ...f, locale })}><option value="en">English</option><option value="si">සිංහල</option></Pick>
     <div className="grid gap-1.5"><label htmlFor="logo" className="font-medium">{t("Logo")}</label><div className="flex flex-wrap items-center gap-3">{f.logoAssetId && <img src={`/api/v1/assets/${f.logoAssetId}`} alt={t("Logo")} className="h-14 rounded border border-line bg-white p-1" />}<input id="logo" type="file" accept="image/png,image/jpeg" disabled={up.busy} onChange={(e) => { const x = e.target.files?.[0]; if (x) void up.run(x); }} className="max-w-full" />{f.logoAssetId && <Button kind="quiet" onClick={() => setF({ ...f, logoAssetId: null })}>{t("Remove")}</Button>}</div><p className="text-[13px] text-mute">{t("PNG or JPEG, up to 1 MB")}</p></div>
     <fieldset className="grid gap-3 border-t border-line pt-3"><legend className="sr-only">{t("Tax")}</legend><Check label={t("Charge tax on bills")} checked={f.tax.enabled} onChange={(enabled) => tax({ enabled })} />{f.tax.enabled && <><p className="rounded-lg bg-warn-soft px-3 py-2 text-warn">{t("Confirm the tax rules with your accountant before turning this on")}</p><div className="grid grid-cols-2 gap-3"><Text label={t("Tax name")} value={f.tax.name} onValue={(name) => tax({ name })} /><Text inputMode="decimal" label={t("Rate (%)")} value={rate} onValue={(v) => setRate(v.replace(/[^\d.]/g, ""))} /></div><Check label={t("Prices already include tax")} checked={f.tax.inclusive} onChange={(inclusive) => tax({ inclusive })} />{s.fields.tax && <p className="text-bad">{t(s.fields.tax)}</p>}</>}</fieldset><Button kind="primary" type="submit" busy={s.busy} className="justify-self-start">{t("Save")}</Button></form>;
+}
+function PinCard() {
+  const { t, refresh } = useSession(), me = useMe(), toast = useToast(), [open, setOpen] = useState(false), off = useAction(async () => { await api("DELETE", "/auth/pin"); await refresh(); toast(t("PIN removed from this device")); });
+  if (me.demoMode) return null;
+  return <section className="panel grid gap-3 p-4"><h2 className="font-semibold">{t("PIN on this device")}</h2><p className="text-mute">{me.pinSet ? t("A PIN is on. Tap the lock at the top to lock the screen.") : t("On this device you can then open the system with only 4 digits. Other devices still ask for the password.")}</p><Alert error={off.error} /><div className="flex gap-2"><Button kind={me.pinSet ? "plain" : "primary"} onClick={() => setOpen(true)}>{t(me.pinSet ? "Change PIN" : "Set a 4-digit PIN")}</Button>{me.pinSet && <Button busy={off.busy} onClick={() => off.run()}>{t("Remove PIN")}</Button>}</div>{open && <SetPin needPassword={!me.freshPassword} onClose={() => setOpen(false)} />}</section>;
 }
 function Password() {
   const { t } = useSession(), toast = useToast(), [a, setA] = useState(""), [b, setB] = useState(""), s = useAction(async () => { await api("POST", "/auth/change-password", { currentPassword: a, newPassword: b }); setA(""); setB(""); toast(t("Password changed")); });

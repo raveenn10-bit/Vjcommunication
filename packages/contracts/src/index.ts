@@ -15,6 +15,9 @@ const version = z.number().int().min(1);
 
 export const LoginInput = z.object({ login: name(60), password: z.string().min(1).max(200) });
 export const newPassword = z.string().min(10, "Use at least 10 characters").max(200);
+const pin = z.string().regex(/^\d{4}$/, "Enter 4 digits");
+export const PinInput = z.object({ pin: pin.refine((p) => !/^(\d)\1{3}$/.test(p) && !["1234", "4321", "0123"].includes(p), "This PIN is too easy to guess"), password: z.string().max(200).default("") });
+export const PinLoginInput = z.object({ userId: id, pin });
 export const PasswordInput = z.object({ currentPassword: z.string().min(1).max(200), newPassword });
 
 export const BranchInput = z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,8}$/, "1-8 letters or numbers"), name: name(), address: text(200).default(""), phone: phone.default(""), active: z.boolean().default(true) });

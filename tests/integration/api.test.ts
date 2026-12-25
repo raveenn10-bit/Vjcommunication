@@ -314,6 +314,25 @@ describe("security", () => {
       expect((await real.call("GET", "/auth/me")).data).toMatchObject({ demoMode: false, demoAvailable: true });
     } finally { S.env.DEMO_DB = undefined; await D.mf.dispose(); }
   });
+  it("a PIN works only on its own device, stops after 5 wrong tries, and ends with a password change", async () => {
+    const id = (await owner("POST", "/staff", { login: "pin-user", displayName: "Pin User", password: PW })).data.id; await owner("PUT", `/staff/${id}/roles`, { businessRoleId: null, branches: [{ branchId: "b1", roleId: "rC" }] });
+    const first = await S.login("pin-user"), sess = first.headers.get("set-cookie")!.split(";")[0]!;
+    expect((await first.call("POST", "/auth/pin", { pin: "1111" })).status).toBe(422);
+    const set = await first.call("POST", "/auth/pin", { pin: "2580" }), device = set.headers.get("set-cookie")!.split(";")[0]!; expect(device).toMatch(/^vj_device=/); expect(set.headers.get("set-cookie")).toMatch(/HttpOnly/);
+    expect((await S.client(`${sess}; ${device}`)("GET", "/auth/me")).data).toMatchObject({ pinSet: true, freshPassword: true });
+    const till = S.client(device), go = (pin: string, by = till) => by("POST", "/auth/pin-login", { userId: id, pin });
+    expect((await till("GET", "/auth/device")).data).toEqual([{ id, name: "Pin User" }]);
+    // Knowing the right PIN is useless anywhere else.
+    expect((await S.client("")("GET", "/auth/device")).data).toEqual([]); expect((await go("2580", S.client(""))).error.code).toBe("PIN_OFF"); expect((await go("2580", S.client("vj_device=guess"))).status).toBe(401);
+    expect((await go("0001")).error).toMatchObject({ code: "BAD_PIN", left: 4 });
+    const ok = await go("2580"), pinSess = ok.headers.get("set-cookie")!.split(";")[0]!; expect(ok.status).toBe(200);
+    // Someone at an unlocked till cannot replace the PIN without the password.
+    const unlocked = S.client(`${pinSess}; ${device}`); expect((await unlocked("POST", "/auth/pin", { pin: "7391" })).status).toBe(422); expect((await unlocked("POST", "/auth/pin", { pin: "7391", password: PW })).status).toBe(200);
+    const tries = await Promise.all(Array.from({ length: 12 }, (_, k) => go(String(5000 + k)))); expect(tries.filter((r) => r.error.code === "BAD_PIN")).toHaveLength(4);
+    expect((await go("7391")).error.code).toBe("PIN_OFF"); expect((await till("GET", "/auth/device")).data).toEqual([]);
+    const again = await S.login("pin-user"), c2 = again.headers.get("set-cookie")!.split(";")[0]!; await S.client(`${c2}; ${device}`)("POST", "/auth/pin", { pin: "2580" }); expect((await go("2580")).status).toBe(200);
+    await owner("PATCH", `/staff/${id}`, { password: "another-password" }); expect((await go("2580")).error.code).toBe("PIN_OFF");
+  });
   it("a setup link makes one owner, once", async () => {
     const T = "t".repeat(40), hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(T)))].map((x) => x.toString(16).padStart(2, "0")).join("");
     await S.db.batch([S.db.prepare("INSERT INTO roles (id,business_id,name,reserved) VALUES ('rNew','biz','Fresh owner',1)"), S.db.prepare("INSERT INTO setup_tokens (token_hash,business_id,role_id,expires_at) VALUES (?,'biz','rNew','2999-01-01')").bind(hash)]);

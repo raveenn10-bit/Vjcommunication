@@ -8,6 +8,7 @@ import { billText, WhatsApp } from "../components/actions";
 import { METHOD, printSale, type Sale } from "../components/receipt";
 import { Alert, Badge, Button, Check, cx, Dialog, Empty, Failed, Loading, Money, MoneyText, Text, useGet, useToast, when } from "../components/ui";
 import { api, ApiFail, get, mode, newKey, qs, useAction } from "../lib/api";
+import { draft } from "../lib/draft";
 import { useSession } from "../lib/session";
 import { CustomerForm, type Customer } from "./customers";
 import { OpenShift } from "./cash";
@@ -36,6 +37,7 @@ export default function Pos() {
   const path = `/products${qs({ branchId, q: dq, categoryId: dq ? "" : cat, limit: 60 })}`;
   const list = useQuery({ queryKey: ["products", "pos", path], queryFn: () => get<Product[]>(path), enabled: !!branchId, placeholderData: (d) => d, staleTime: 15_000 });
   const shift = useGet<any>("shift", `/cash-sessions/current?branchId=${branchId}`, !!branchId);
+  useEffect(() => { draft.lines = cart.length; return () => { draft.lines = 0; }; }, [cart.length]);
   const nameOf = (p: Product) => (lang === "si" && p.nameSi) || p.nameEn;
 
   const priced = useMemo(() => { try { return priceCart(cart.map((l) => ({ quantity: l.qty, unitMinor: l.price ?? listPrice(l), lineDiscountMinor: l.discount, taxable: l.p.taxable })), bill, tax); } catch { return null; } }, [cart, bill, tax]);

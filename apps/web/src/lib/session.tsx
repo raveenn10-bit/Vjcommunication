@@ -5,7 +5,7 @@ import { si } from "./si";
 import { api, get, mode, store } from "./api";
 
 export interface Me {
-  id: string; login: string; displayName: string; isOwner: boolean; roleName: string | null; businessPerms: string[]; environment: string; demoMode: boolean; demoAvailable: boolean;
+  id: string; login: string; displayName: string; isOwner: boolean; roleName: string | null; businessPerms: string[]; environment: string; demoMode: boolean; pinSet: boolean; freshPassword: boolean; demoAvailable: boolean;
   branches: { id: string; code: string; name: string; active: boolean; perms: string[]; maxDiscountBp: number; roleName: string }[];
   business: { displayName: string; locale: "en" | "si"; logoAssetId: string | null; tax: TaxPolicy; version: number };
 }

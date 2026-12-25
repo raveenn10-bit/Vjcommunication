@@ -24,7 +24,7 @@ app.use("*", async (c, next) => {
     const origin = c.req.header("Origin") ?? "";
     if (!c.env.ALLOWED_ORIGINS.split(",").includes(origin) || c.req.header("X-VJ-Client") !== "1") throw new ApiError(403, "BAD_ORIGIN", "This request was blocked");
     // Another tab may have switched demo mode since this page loaded. Without this check a real bill could be saved as a demo bill.
-    if ((c.req.header("X-VJ-Mode") === "demo") !== !!c.env.DEMO_MODE && !/\/auth\/(login|setup)$/.test(c.req.path)) throw new ApiError(409, "MODE_CHANGED", "Demo mode was switched in another window. The page reloads now");
+    if ((c.req.header("X-VJ-Mode") === "demo") !== !!c.env.DEMO_MODE && !/\/auth\/(login|setup|pin-login)$/.test(c.req.path)) throw new ApiError(409, "MODE_CHANGED", "Demo mode was switched in another window. The page reloads now");
   }
   await next();
 });

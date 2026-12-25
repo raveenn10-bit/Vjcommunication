@@ -15,7 +15,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   } catch { throw new ApiFail(0, "OFFLINE", "No connection to the server"); }
   const j: any = await r.json().catch(() => null);
   if (!r.ok || !j) {
-    if (r.status === 401 && path !== "/auth/login") window.dispatchEvent(new Event("vj:signed-out"));
+    if (r.status === 401 && path !== "/auth/login" && path !== "/auth/pin-login") window.dispatchEvent(new Event("vj:signed-out"));
     if (j?.error?.code === "MODE_CHANGED") setTimeout(() => location.assign("/"), 1200);
     const { code = "SERVER", message = "The server did not answer", ...extra } = j?.error ?? {};
     throw new ApiFail(r.ok ? 502 : r.status, code, message, extra);

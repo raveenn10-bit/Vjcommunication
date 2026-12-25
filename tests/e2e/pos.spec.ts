@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 const PW = "demo-password-1";
 async function signIn(page: Page, who: string) {
   await page.goto("/"); await page.getByLabel("Username").fill(who); await page.getByLabel("Password").fill(PW); await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Not now" }).click();
   await expect(page.getByRole("navigation", { name: /menu/i }).first()).toBeVisible();
 }
 async function shift(page: Page) {
@@ -87,6 +88,15 @@ test("makes a different new barcode for every product in a category", async ({ p
   const codes = () => page.locator(".label svg").evaluateAll((s) => s.map((x) => x.getAttribute("aria-label"))), before = await codes();
   await page.getByRole("button", { name: "New barcodes for all" }).click(); await page.getByRole("button", { name: /Make new barcodes/ }).click(); await expect(page.getByRole("dialog")).toBeHidden();
   const after = await codes(); expect(new Set([...before, ...after]).size).toBe(10); expect(after.every((c) => /^2\d{7}$/.test(c!))).toBe(true);
+});
+test("a cashier sets a PIN, locks, and opens again with 4 digits", async ({ page }) => {
+  await page.goto("/"); await page.getByLabel("Username").fill("cashier"); await page.getByLabel("Password").fill(PW); await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByLabel("New PIN").fill("2580"); await page.getByLabel("PIN again").fill("2580"); await page.getByRole("button", { name: "Save PIN" }).click(); await expect(page.getByRole("dialog")).toBeHidden();
+  await page.getByRole("button", { name: "Lock", exact: true }).click(); await expect(page.getByText("Enter your 4-digit PIN")).toBeVisible();
+  await page.keyboard.type("1357"); await expect(page.getByText(/Wrong PIN/)).toContainText("4");
+  if (process.env.SHOTS) { await page.setViewportSize({ width: 390, height: 844 }); for (const d of "25") await page.getByRole("button", { name: d, exact: true }).click(); await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.SHOTS}/pin.png` }); for (const d of "80") await page.getByRole("button", { name: d, exact: true }).click(); }
+  else for (const d of "2580") await page.getByRole("button", { name: d, exact: true }).click();
+  await expect(page.getByRole("searchbox")).toBeVisible(); await page.reload(); await expect(page.getByRole("searchbox")).toBeVisible();
 });
 test("owner switches demo mode on and off; demo bills stay out of the real records", async ({ page }) => {
   await signIn(page, "owner"); await page.evaluate(() => localStorage.setItem("vj_branch", "b1")); await page.goto("/pos");
