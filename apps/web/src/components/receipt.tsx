@@ -14,7 +14,8 @@ export interface Sale {
   returns: { id: string; returnNo: string; reason: string; totalMinor: number; createdAt: string; refunds: { method: string; amountMinor: number }[]; items: { nameEn: string; nameSi: string; quantity: number; refundMinor: number }[] }[];
 }
 export const METHOD: Record<string, string> = { cash: "Cash", card: "Card", bank: "Bank transfer", credit: "Credit" };
-const WIDTH = { "58": "48mm", "80": "72mm", A4: "180mm" } as const;
+// Many 80 mm printers stop 4 to 5 mm before the paper edge, and some a little more on the right. Seen in the shop: 72 mm lost the last letter of each line.
+const WIDTH = { "58": "43mm", "80": "64mm", A4: "180mm" } as const;
 
 function Barcode({ text }: { text: string }) {
   let x = 10; const bars = [...code128(text)].map((w, k) => { const r = k % 2 === 0 ? <rect key={k} x={x} width={+w} height={40} y={0} /> : null; x += +w; return r; });
@@ -27,7 +28,7 @@ export function Receipt({ sale: s, copy }: { sale: Sale; copy?: boolean }) {
   return <article className="receipt" lang={c.language} style={{ width: WIDTH[c.paper], fontSize: c.fontSize, lineHeight: 1.35, display: "grid", gap: c.lineGap, padding: a4 ? 0 : "2mm 0", margin: "0 auto" }}>
     <header style={{ textAlign: c.align }}>
       {c.showLogo && i.logoAssetId && <img src={`/api/v1/assets/${i.logoAssetId}`} alt="" style={{ maxHeight: "24mm", maxWidth: "70%", display: "inline-block", filter: "grayscale(1)" }} />}
-      <div style={{ fontWeight: 700, fontSize: c.fontSize + 4 }}>{i.businessName}</div>
+      <div style={{ fontWeight: 700, fontSize: c.fontSize + 4, textWrap: "balance" }}>{i.businessName}</div>
       {i.legalName && <div>{i.legalName}</div>}<div>{i.branchName}</div>
       {c.showAddress && i.address && <div>{i.address}</div>}{c.showPhone && i.phone && <div>{i.phone}</div>}
       {c.headerText && <div style={{ whiteSpace: "pre-line" }}>{c.headerText}</div>}
