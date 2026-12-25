@@ -4,14 +4,15 @@ import "./styles.css";
 import type { Permission } from "@vj/domain";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BarChart3, Barcode, Boxes, Building2, ClipboardList, CreditCard, DatabaseBackup, FileUp, HandCoins, History, LayoutDashboard, Lock, LogOut, Menu, Package, PanelLeftClose, PanelLeftOpen, Receipt as ReceiptIcon, ScrollText, Settings as Cog, ShoppingCart, Tags, Truck, Users, UserCog, Wallet, WifiOff, X, type LucideIcon } from "lucide-react";
-import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from "react-router";
+import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router";
 import { Alert, Button, cx, Dialog, Empty, Loading, Text, ToastProvider } from "./components/ui";
 import { Curtain } from "./components/auth-scene";
 import { ConfirmPassword, SetPin } from "./components/pin";
 import { api, store, useAction } from "./lib/api";
 import { draft } from "./lib/draft";
+import { pressed, type ShortcutId } from "./lib/shortcuts";
 import Login from "./pages/auth";
 import { SessionProvider, useSession } from "./lib/session";
 
@@ -46,12 +47,22 @@ function DemoSwitch() {
     {ask && <Dialog title={t("Turn on demo mode")} onClose={() => setAsk(false)} foot={<><Button onClick={() => setAsk(false)}>{t("Back")}</Button><Button kind="primary" busy={s.busy} onClick={() => s.run()}>{t("Turn on")}</Button></>}><div className="grid gap-3"><Alert error={s.error} /><p>{t("You will see sample products and bills. Nothing you do in demo mode changes the real shop records.")}</p><p className="text-mute">{t("It applies to this device only. Do not serve real customers while it is on.")}</p></div></Dialog>}</>;
 }
 function Shell() {
-  const { me, t, can, biz, branchId, setBranchId, lang, setLang, signOut, online } = useSession(), loc = useLocation(), [open, setOpen] = useState(false), [slim, setSlim] = useState(store.get("vj_slim") === "1");
+  const { me, t, can, biz, branchId, setBranchId, lang, setLang, signOut, online } = useSession(), loc = useLocation(), nav2 = useNavigate(), [open, setOpen] = useState(false), [slim, setSlim] = useState(store.get("vj_slim") === "1");
   useEffect(() => { setOpen(false); document.getElementById("main")?.scrollTo(0, 0); }, [loc.pathname]);
   useEffect(() => { const h = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false); addEventListener("keydown", h); return () => removeEventListener("keydown", h); }, []);
   const ok = (i: Item) => !i.perm || (i.business ? biz(i.perm) : can(i.perm, "")), nav = NAV.map(([g, l]) => [g, l.filter(ok)] as const).filter(([, l]) => l.length), all = nav.flatMap(([, l]) => l), home = all[0]?.to ?? "/settings", quick = ["/app", "/pos", "/sales", "/inventory/stock"].flatMap((p) => all.filter((i) => i.to === p));
   const skip = `vj_pin_skip_${me!.id}`, [askPin, setAskPin] = useState(() => me!.freshPassword && !me!.pinSet && !me!.demoMode && !store.get(skip));
   const leave = () => { if (draft.lines && !confirm(t("The open bill is not saved. Hold it first if you need it. Lock anyway?"))) return; void signOut(); };
+  // Shortcuts that work on every page. The Sell page has its own.
+  const hot = useRef<(e: KeyboardEvent) => void>(() => {});
+  hot.current = (e) => {
+    const hit = pressed(e), to = ({ sell: "/pos", bills: "/sales", products: "/inventory/products", stock: "/inventory/stock", shifts: "/cash-sessions" } as Partial<Record<ShortcutId, string>>)[hit!];
+    if (!hit || e.defaultPrevented) return;
+    e.preventDefault(); if (e.repeat || document.querySelector("dialog[open]")) return;
+    if (hit === "lock") { if (me!.pinSet && !me!.demoMode) leave(); }
+    else if (to && to !== loc.pathname && all.some((i) => i.to === to) && (!draft.lines || confirm(t("The open bill is not saved. Hold it first if you need it. Leave anyway?")))) nav2(to);
+  };
+  useEffect(() => { const h = (e: KeyboardEvent) => hot.current(e); addEventListener("keydown", h); return () => removeEventListener("keydown", h); }, []);
   if (!me!.branches.length) return <div className="grid min-h-dvh place-content-center gap-4"><Empty>{t("Your account has no branch yet. Ask the shop owner to add one.")}</Empty><Button onClick={signOut}>{t("Sign out")}</Button></div>;
   const side = (mini: boolean) => <nav aria-label={t("Main menu")} className="flex-1 overflow-y-auto px-2 pb-4">{nav.map(([g, l]) => <div key={g} className="mt-3">{!mini && <p className="px-3 pb-1 text-xs font-medium text-white/65">{t(g)}</p>}{l.map((i) => <NavLink key={i.to} to={i.to} end={i.to === "/settings"} title={mini ? t(i.label) : undefined} aria-label={mini ? t(i.label) : undefined} className={({ isActive }) => cx("flex min-h-10 items-center gap-3 rounded-lg px-3 font-medium transition-colors duration-150 max-lg:min-h-11", mini && "justify-center", isActive ? "bg-white text-navy" : "text-white/90 hover:bg-navy-2")}><i.icon className="size-[18px] shrink-0" aria-hidden />{!mini && t(i.label)}</NavLink>)}</div>)}</nav>;
   return <div className="flex h-dvh"><ConfirmPassword />{askPin && <SetPin needPassword={false} onClose={() => { store.set(skip, "1"); setAskPin(false); }} />}<a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-white focus:p-3">{t("Skip to content")}</a>

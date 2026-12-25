@@ -1,7 +1,7 @@
 import { DEFAULT_RECEIPT, type ReceiptConfig } from "@vj/contracts";
 import { ALL_PERMISSIONS, PERMISSIONS, type Permission } from "@vj/domain";
 import { useQueryClient } from "@tanstack/react-query";
-import { Download, Plus, Printer } from "lucide-react";
+import { Download, Plus, Printer, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DeleteButton } from "../components/actions";
 import { SetPin } from "../components/pin";
@@ -9,6 +9,7 @@ import { printNode, Receipt, type Sale } from "../components/receipt";
 import { Alert, Badge, Button, Check, Dialog, List, Load, Page, Pick, Table, Text, useGet, useToast, when } from "../components/ui";
 import { api, download, useAction } from "../lib/api";
 import { useMe, useSession } from "../lib/session";
+import { keyName, resetKeys, setKey, SHORTCUTS, usable, useKeys, type ShortcutId } from "../lib/shortcuts";
 
 export function Branches() {
   const { t, biz, refresh } = useSession(), qc = useQueryClient(), q = useGet<any[]>("branches", "/branches"), [f, setF] = useState<any>(null), manage = biz("settings.manage");
@@ -43,7 +44,7 @@ function RoleForm({ r, onClose }: { r: any; onClose: () => void }) {
 }
 export function Settings() {
   const { t, biz } = useSession();
-  return <Page title={t("Settings")}><div className="grid items-start gap-4 lg:grid-cols-2">{biz("settings.manage") && <Business />}<div className="grid gap-4"><PinCard /><Password /><section className="panel grid gap-2 p-4"><h2 className="font-semibold">{t("Install on this device")}</h2><p>{t("Android: open the browser menu and choose Install app. iPhone: tap Share, then Add to Home Screen.")}</p></section></div></div></Page>;
+  return <Page title={t("Settings")}><div className="grid items-start gap-4 lg:grid-cols-2">{biz("settings.manage") && <Business />}<div className="grid gap-4"><PinCard /><Shortcuts /><Password /><section className="panel grid gap-2 p-4"><h2 className="font-semibold">{t("Install on this device")}</h2><p>{t("Android: open the browser menu and choose Install app. iPhone: tap Share, then Add to Home Screen.")}</p></section></div></div></Page>;
 }
 function Business() { const q = useGet<any>("settings", "/settings"); return <section className="panel p-4"><Load q={q}>{(d) => <BusinessForm key={d.version} d={d} />}</Load></section>; }
 function BusinessForm({ d }: { d: any }) {
@@ -57,6 +58,19 @@ function PinCard() {
   const { t, refresh } = useSession(), me = useMe(), toast = useToast(), [open, setOpen] = useState(false), off = useAction(async () => { await api("DELETE", "/auth/pin"); await refresh(); toast(t("PIN removed from this device")); });
   if (me.demoMode) return null;
   return <section className="panel grid gap-3 p-4"><h2 className="font-semibold">{t("PIN on this device")}</h2><p className="text-mute">{me.pinSet ? t("A PIN is on. Tap the lock at the top to lock the screen.") : t("On this device you can then open the system with only 4 digits. Other devices still ask for the password.")}</p><Alert error={off.error} /><div className="flex gap-2"><Button kind={me.pinSet ? "plain" : "primary"} onClick={() => setOpen(true)}>{t(me.pinSet ? "Change PIN" : "Set a 4-digit PIN")}</Button>{me.pinSet && <Button busy={off.busy} onClick={() => off.run()}>{t("Remove PIN")}</Button>}</div>{open && <SetPin needPassword={!me.freshPassword} onClose={() => setOpen(false)} />}</section>;
+}
+function Shortcuts() {
+  const { t } = useSession(), keys = useKeys(), [wait, setWait] = useState<ShortcutId | null>(null), [no, setNo] = useState("");
+  useEffect(() => {
+    if (!wait) return;
+    // Caught before anything else, so the key being chosen does not also do its old job.
+    const h = (e: KeyboardEvent) => { e.preventDefault(); e.stopImmediatePropagation(); const n = keyName(e); if (!n) return; if (e.key === "Escape") return setWait(null); if (!usable(n)) return setNo(n); setKey(wait, n); setNo(""); setWait(null); };
+    addEventListener("keydown", h, true); return () => removeEventListener("keydown", h, true);
+  }, [wait]);
+  return <section className="panel grid gap-3 p-4"><h2 className="font-semibold">{t("Keyboard shortcuts")}</h2><p className="text-mute">{t("Tap a key to change it, then press the new key. Saved on this device only.")}</p>
+    <ul>{SHORTCUTS.map((s) => <li key={s.id} className="flex min-h-12 items-center justify-between gap-3 border-b border-line last:border-0"><span>{t(s.label)}{s.pos && <span className="block text-[13px] text-mute">{t("On the Sell page")}</span>}</span><span className="flex shrink-0 items-center gap-1">{keys[s.id] && wait !== s.id && <Button kind="quiet" className="!px-2.5" aria-label={`${t("Remove")}: ${t(s.label)}`} onClick={() => setKey(s.id, "")}><X className="size-4" /></Button>}<Button aria-label={`${t(s.label)}: ${keys[s.id] || t("None")}`} className={wait === s.id ? "!border-brand text-brand-ink" : "num"} onClick={() => { setNo(""); setWait(wait === s.id ? null : s.id); }}>{wait === s.id ? t("Press a key") : keys[s.id] || "—"}</Button></span></li>)}</ul>
+    {no && <p role="alert" className="text-bad"><b className="num">{no}</b>: {t("This key cannot be used. Use F1 to F12, or Ctrl or Alt with a letter.")}</p>}
+    <p className="text-mute">{t("Nothing happens when you press an F key? On many laptops you must hold Fn as well, or turn on Fn Lock (Fn + Esc).")}</p><Button className="justify-self-start" onClick={() => { resetKeys(); setWait(null); setNo(""); }}>{t("Back to the usual keys")}</Button></section>;
 }
 function Password() {
   const { t } = useSession(), toast = useToast(), [a, setA] = useState(""), [b, setB] = useState(""), s = useAction(async () => { await api("POST", "/auth/change-password", { currentPassword: a, newPassword: b }); setA(""); setB(""); toast(t("Password changed")); });

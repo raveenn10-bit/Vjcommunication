@@ -14,9 +14,13 @@ The first time on a phone or computer, sign in with the password and choose a 4-
 
 | Key | Action | Key | Action |
 |---|---|---|---|
+| F1 | Sell page | F7 | New bill |
 | F2 | Search | F8 | Discount, if allowed |
-| F4 | Customer | F9 | Pay |
-| F6 | Hold or open held bills | F10 | Reprint last bill |
+| F3 | Quantity of the last item | F9 | Pay; press again to complete |
+| F4 | Customer | F10 | Print the last bill again |
+| F6 | Hold or open held bills | F12 | Lock (when a PIN is set) |
+
+Change any key in **Settings > Keyboard shortcuts**. It is saved on that device. On many laptops, hold **Fn** with the F keys.
 
 **If the internet fails while saving,** the screen says it is checking the last bill. Wait for it. Do not take the money again.
 

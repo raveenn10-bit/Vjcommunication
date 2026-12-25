@@ -134,3 +134,14 @@ test("shares a picture of the bill together with the message", async ({ page }) 
   await page.getByRole("button", { name: "Send bill and message" }).click(); await expect(page.getByRole("dialog")).toBeHidden();
   const sent = await page.evaluate(() => (window as any).sent); expect(sent.name).toMatch(/^MAIN-\d+\.png$/); expect(sent).toMatchObject({ type: "image/png" }); expect(sent.size).toBeGreaterThan(20000); expect(sent.text).toContain("Total: LKR");
 });
+
+test("shortcuts work on every page and can be changed in Settings", async ({ page }) => {
+  await signIn(page, "owner"); await page.evaluate(() => localStorage.setItem("vj_branch", "b1")); await page.goto("/sales"); await expect(page.getByRole("heading", { name: "Bills" })).toBeVisible();
+  await page.keyboard.press("F1"); await expect(page).toHaveURL(/\/pos$/); await shift(page);
+  await page.getByRole("button", { name: /HB Pencil/ }).first().click(); await page.keyboard.press("F3"); await page.keyboard.type("4"); await page.keyboard.press("F4"); await expect(page.getByRole("dialog")).toContainText("Choose customer"); await page.keyboard.press("Escape"); await expect(page.getByRole("dialog")).toBeHidden();
+  await page.keyboard.press("F8"); await expect(page.getByRole("dialog")).toContainText("Bill discount"); await page.keyboard.press("Escape"); await expect(page.getByRole("dialog")).toBeHidden();
+  await page.keyboard.press("F9"); await expect(page.getByRole("dialog")).toContainText("120.00"); await page.keyboard.press("F9"); await expect(page.getByText("Bill saved")).toBeVisible(); await page.keyboard.press("F7"); await expect(page.getByText("Scan or choose a product to start")).toBeVisible();
+  await page.goto("/settings"); const pay = page.getByRole("button", { name: /^Pay, then complete/ }); await pay.click(); await page.keyboard.press("b"); await expect(page.getByRole("alert")).toContainText("cannot be used"); await page.keyboard.press("F5"); await expect(pay).toHaveText("F5");
+  const lock = page.getByRole("button", { name: /^Lock the screen/ }); await lock.click(); await page.keyboard.press("F9"); await expect(lock).toHaveText("F9");
+  await page.goto("/pos"); await page.getByRole("button", { name: /HB Pencil/ }).first().click(); await page.keyboard.press("F5"); await expect(page.getByRole("dialog")).toContainText("Payment"); await page.keyboard.press("F5"); await expect(page.getByText("Bill saved")).toBeVisible();
+});

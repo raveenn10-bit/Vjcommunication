@@ -9,6 +9,7 @@ import { METHOD, printSale, type Sale } from "../components/receipt";
 import { Alert, Badge, Button, Check, cx, Dialog, Empty, Failed, Loading, Money, MoneyText, Text, useGet, useToast, when } from "../components/ui";
 import { api, ApiFail, get, mode, newKey, qs, useAction } from "../lib/api";
 import { draft } from "../lib/draft";
+import { pressed, useKeys, type ShortcutId } from "../lib/shortcuts";
 import { useSession } from "../lib/session";
 import { CustomerForm, type Customer } from "./customers";
 import { OpenShift } from "./cash";
@@ -66,11 +67,13 @@ export default function Pos() {
   const reprint = useCallback(async () => { if (!last) return toast(t("No bill to reprint yet")); try { await printSale((await api<Sale>("POST", `/sales/${last.id}/reprint`, {})).data, true); } catch (e) { toast(t((e as Error).message)); } }, [last, toast, t]);
 
   // Keyboard: function keys work anywhere on this screen; a scan also works when the search box is not focused.
-  const keys = useRef<(e: KeyboardEvent) => void>(() => {}), buf = useRef({ s: "", at: 0 });
+  const hot = useKeys(), keys = useRef<(e: KeyboardEvent) => void>(() => {}), buf = useRef({ s: "", at: 0 });
   keys.current = (e) => {
-    if (document.querySelector("dialog[open]")) return;
-    const go: Record<string, () => void> = { F2: () => { input.current?.focus(); input.current?.select(); }, F4: () => setBox("customer"), F6: () => setBox("hold"), F8: () => cart.length && can("sales.discount") && setBox("discount"), F9: () => { if (cart.length && priced && online) setBox("pay"); }, F10: reprint };
-    if (go[e.key]) { e.preventDefault(); go[e.key]!(); return; }
+    const hit = pressed(e);
+    // The Pay key pressed again inside the payment window completes the sale.
+    if (document.querySelector("dialog[open]")) { if (hit) { e.preventDefault(); if (hit === "pay" && !e.repeat) (document.getElementById("pay") as HTMLFormElement | null)?.requestSubmit(); } return; }
+    const go: Partial<Record<ShortcutId, () => void>> = { search: () => { input.current?.focus(); input.current?.select(); }, customer: () => setBox("customer"), hold: () => setBox("hold"), qty: () => { const all = document.querySelectorAll<HTMLInputElement>("[data-qty]"); all[all.length - 1]?.focus(); }, clear: () => { if (done) newSale(); else if (cart.length && confirm(t("Clear this bill?"))) clear(); }, discount: () => cart.length && can("sales.discount") && setBox("discount"), pay: () => { if (cart.length && priced && online) setBox("pay"); }, reprint };
+    if (hit && go[hit]) { e.preventDefault(); if (!e.repeat) go[hit]!(); return; }
     if (done && e.key === "Enter" && (e.target as HTMLElement).tagName !== "BUTTON") { e.preventDefault(); newSale(); return; }
     if ((e.target as HTMLElement).closest("input,select,textarea") || e.ctrlKey || e.metaKey || e.altKey) return;
     const now = performance.now();
@@ -110,9 +113,9 @@ export default function Pos() {
     <section aria-label={t("Products")} className={cx("min-h-0 flex-1 flex-col gap-3 p-3 lg:flex lg:p-4", mobileCart ? "hidden" : "flex")}>
       <h1 className="sr-only">{t("Sell")}</h1>
       <div className="flex gap-2">
-        <input ref={input} autoFocus type="search" value={q} onChange={(e) => { setQ(e.target.value); setHi(0); setMiss(""); }} aria-label={t("Scan a barcode or search products")} placeholder={`${t("Scan a barcode or search products")} (F2)`} className="field min-h-12 text-base"
+        <input ref={input} autoFocus type="search" value={q} onChange={(e) => { setQ(e.target.value); setHi(0); setMiss(""); }} aria-label={t("Scan a barcode or search products")} placeholder={`${t("Scan a barcode or search products")}${hot.search && ` (${hot.search})`}`} className="field min-h-12 text-base"
           onKeyDown={(e) => { const n = list.data?.length ?? 0; if (e.key === "Enter") { e.preventDefault(); void enter(); } else if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(h + 1, n - 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); } else if (e.key === "Escape") setQ(""); }} />
-        <Button onClick={() => setBox("hold")} title="F6" className="min-h-12 shrink-0 whitespace-nowrap"><PauseCircle className="size-5" aria-hidden /><span className="max-sm:sr-only">{t("Held bills")}</span></Button>
+        <Button onClick={() => setBox("hold")} title={hot.hold} className="min-h-12 shrink-0 whitespace-nowrap"><PauseCircle className="size-5" aria-hidden /><span className="max-sm:sr-only">{t("Held bills")}</span></Button>
       </div>
       {shift.data === null && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-warn-soft px-3 py-2 text-warn"><span>{t("Open your shift before taking or paying out cash")}</span><Button onClick={() => setBox("shift")}>{t("Open shift")}</Button></div>}
       {miss && <Alert>{t("No product has this barcode")}: <span className="num">{miss}</span></Alert>}
@@ -128,14 +131,14 @@ export default function Pos() {
 
     <section aria-label={t("Bill")} className={cx("min-h-0 flex-1 flex-col border-line bg-white lg:flex lg:border-l", mobileCart ? "flex" : "hidden")}>
       {done && !cart.length ? <Done s={done} onNew={newSale} /> : <>
-        <div className="flex items-center gap-2 border-b border-line p-3"><Button className="min-w-0 flex-1 !justify-start" onClick={() => setBox("customer")} title="F4"><UserRound className="size-4 shrink-0" aria-hidden /><span className="truncate">{customer ? customer.name : t("Add customer")}</span></Button>
+        <div className="flex items-center gap-2 border-b border-line p-3"><Button className="min-w-0 flex-1 !justify-start" onClick={() => setBox("customer")}><UserRound className="size-4 shrink-0" aria-hidden /><span className="truncate">{customer ? customer.name : t("Add customer")}</span><Hint k={hot.customer} /></Button>
           {customer && <Button kind="quiet" onClick={() => setCustomer(null)}>{t("Remove")}</Button>}{cart.length > 0 && <Button kind="quiet" aria-label={t("Clear bill")} title={t("Clear bill")} className="!px-3" onClick={() => { if (confirm(t("Clear this bill?"))) clear(); }}><Trash2 className="size-5" /></Button>}</div>
         <ul className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">{!cart.length && <li><Empty>{t("Scan or choose a product to start")}</Empty></li>}
           {cart.map((l, k) => <li key={`${l.p.id}-${k}`} className="m-line grid gap-1.5 border-b border-line px-3 py-2.5">
             <div className="flex items-start justify-between gap-3"><span className="font-medium leading-snug">{nameOf(l.p)}</span><Money v={priced?.lines[k]?.grossMinor} className="font-semibold" /></div>
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex items-center rounded-lg border border-field"><button type="button" aria-label={t("Less")} className="grid size-10 place-content-center" onClick={() => (l.qty > 1 ? edit(k, { qty: l.qty - 1 }) : remove(k))}>{l.qty > 1 ? <Minus className="size-4" /> : <Trash2 className="size-4" />}</button>
-                <input aria-label={`${t("Quantity")}: ${nameOf(l.p)}`} inputMode="numeric" value={l.qty} onFocus={(e) => e.target.select()} onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, "").slice(0, 6)); edit(k, { qty: n || 1 }); }} className="num h-10 w-14 text-center text-base" />
+                <input aria-label={`${t("Quantity")}: ${nameOf(l.p)}`} data-qty inputMode="numeric" value={l.qty} onFocus={(e) => e.target.select()} onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, "").slice(0, 6)); edit(k, { qty: n || 1 }); }} className="num h-10 w-14 text-center text-base" />
                 <button type="button" aria-label={t("More")} className="grid size-10 place-content-center" onClick={() => edit(k, { qty: l.qty + 1 })}><Plus className="size-4" /></button></div>
               {l.p.units.length > 0 ? <select aria-label={t("Unit")} value={l.unitId ?? ""} onChange={(e) => edit(k, { unitId: e.target.value || null, price: null, reason: "" })} className="field !w-auto !min-h-10"><option value="">{l.p.baseUnit}</option>{l.p.units.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}</select> : <span className="text-mute">{l.p.baseUnit}</span>}
               <span className="num text-mute">x {formatLKR(l.price ?? listPrice(l))}</span>
@@ -148,10 +151,10 @@ export default function Pos() {
           {!priced && <Alert>{t("The discount is more than the bill")}</Alert>}
           <div className="flex items-baseline justify-between"><span className="text-base font-medium">{t("Total")} <span className="text-mute">({units})</span></span><span key={priced?.totalMinor ?? 0} className="m-bump"><Money v={priced?.totalMinor ?? 0} className="text-3xl font-semibold" /></span></div>
           <div className="grid grid-cols-2 gap-2">
-            <Button disabled={!cart.length} onClick={() => setBox("hold")} title="F6"><PauseCircle className="size-4" aria-hidden />{t("Hold")}</Button>
-            {can("sales.discount") ? <Button disabled={!cart.length} onClick={() => setBox("discount")} title="F8"><Tag className="size-4" aria-hidden />{t("Discount")}</Button> : <Button disabled={!last} onClick={reprint} title="F10"><Printer className="size-4" aria-hidden />{t("Reprint last")}</Button>}
+            <Button disabled={!cart.length} onClick={() => setBox("hold")}><PauseCircle className="size-4" aria-hidden />{t("Hold")}<Hint k={hot.hold} /></Button>
+            {can("sales.discount") ? <Button disabled={!cart.length} onClick={() => setBox("discount")}><Tag className="size-4" aria-hidden />{t("Discount")}<Hint k={hot.discount} /></Button> : <Button disabled={!last} onClick={reprint}><Printer className="size-4" aria-hidden />{t("Reprint last")}<Hint k={hot.reprint} /></Button>}
           </div>
-          <Button kind="primary" className="min-h-14 text-lg" disabled={!cart.length || !priced || !online} onClick={() => setBox("pay")}>{online ? <>{t("Pay")} <kbd className="font-sans text-sm opacity-80 max-lg:hidden">F9</kbd></> : t("No connection")}</Button>
+          <Button kind="primary" className="min-h-14 text-lg" disabled={!cart.length || !priced || !online} onClick={() => setBox("pay")}>{online ? <>{t("Pay")}<Hint k={hot.pay} /></> : t("No connection")}</Button>
         </div></>}
     </section>
     <div className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-10 border-t border-line bg-white p-2 lg:hidden"><Button kind={mobileCart ? "plain" : "primary"} className="w-full" onClick={() => setMobileCart((v) => !v)}>{mobileCart ? t("Back to products") : <>{t("View bill")} ({units}) · {formatLKR(priced?.totalMinor ?? 0)}</>}</Button></div>
@@ -169,6 +172,8 @@ export default function Pos() {
     {box === "line" && cart[sel] && <EditLine l={cart[sel]!} list={listPrice(cart[sel]!)} onClose={() => setBox(null)} onSave={(o) => { edit(sel, o); setBox(null); }} />}
   </div>;
 }
+/** The key for a button, on screens that normally have a keyboard. It is not part of the button's spoken name. */
+const Hint = ({ k }: { k: string }) => (k ? <kbd aria-hidden className="ml-1 font-sans text-xs font-normal opacity-70 max-lg:hidden">{k}</kbd> : null);
 const Sum = ({ k, v }: { k: string; v: number }) => <div className="flex justify-between text-mute"><span>{k}</span><Money v={v} className="!text-mute" /></div>;
 
 function Done({ s, onNew }: { s: Sale; onNew: () => void }) {
