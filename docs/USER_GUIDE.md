@@ -31,7 +31,7 @@ The first time on a phone or computer, sign in with the password and choose a 4-
 **Remove or correct anything (owner)**
 - **Delete** is inside each product, category, supplier, customer, branch, role and staff member. Anything used on a past bill is hidden instead, so that old bills stay correct.
 - **Bills > open a bill**: **Edit bill** cancels it and opens the items as a new bill. **Cancel bill** returns everything. A saved bill is never rewritten; both steps stay in the history.
-- **WhatsApp** on a bill, statement or payment receipt opens WhatsApp with the message ready. You press Send.
+- **WhatsApp** on a bill sends a picture of the bill and the message: choose WhatsApp, then the customer. On a statement or payment receipt it opens the chat with the message ready. You press Send.
 
 **Demo mode (owner)**: the **Demo** switch at the top opens sample data for training or showing the system. An orange bar and "NOT A REAL BILL" on receipts show that it is on. It uses a separate database, applies only to that device, and ends by itself after 12 hours. Turn it off before serving customers.
 

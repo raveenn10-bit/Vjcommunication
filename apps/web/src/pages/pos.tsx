@@ -176,7 +176,7 @@ function Done({ s, onNew }: { s: Sale; onNew: () => void }) {
   return <div className="m-stack grid flex-1 content-center gap-5 p-6 text-center" role="status"><div className="m-pop mx-auto grid size-14 place-content-center rounded-full bg-good-soft text-good"><Tick className="size-7" aria-hidden /></div>
     <div><h2 className="text-lg font-semibold">{t("Bill saved")}</h2><p className="num text-mute">{s.invoiceNo} · {formatLKR(s.totalMinor)}</p></div>
     {s.payments.some((p) => p.method === "cash") && <div><p className="text-mute">{t("Change")}</p><Money v={change} className="text-4xl font-semibold" /></div>}
-    <div className="grid gap-2"><Button autoFocus kind="primary" className="min-h-12" onClick={() => printSale(s)}><Printer className="size-5" aria-hidden />{t("Print receipt")}</Button><WhatsApp className="min-h-12" phone={s.customerPhone} text={billText(s)} /><Button className="min-h-12" onClick={onNew}>{t("New bill")}</Button><Link to={`/sales/${s.id}`} className="py-2 font-medium text-brand-ink hover:underline">{t("View bill")}</Link></div></div>;
+    <div className="grid gap-2"><Button autoFocus kind="primary" className="min-h-12" onClick={() => printSale(s)}><Printer className="size-5" aria-hidden />{t("Print receipt")}</Button><WhatsApp className="min-h-12" phone={s.customerPhone} text={billText(s)} bill={s} /><Button className="min-h-12" onClick={onNew}>{t("New bill")}</Button><Link to={`/sales/${s.id}`} className="py-2 font-medium text-brand-ink hover:underline">{t("View bill")}</Link></div></div>;
 }
 
 function Recover({ p, onFound, onDrop }: { p: Pending; onFound: (s: Sale) => void; onDrop: () => void }) {

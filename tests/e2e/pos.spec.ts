@@ -75,8 +75,9 @@ for (const [size, w, h] of [["30x15", 30, 15], ["40x20", 40, 20]] as const) test
 test("owner edits a bill, sends it by WhatsApp and cancels it", async ({ page }) => {
   await signIn(page, "owner"); await page.evaluate(() => localStorage.setItem("vj_branch", "b1")); await page.goto("/pos"); await shift(page);
   await page.getByRole("button", { name: /HB Pencil/ }).first().click(); await page.keyboard.press("F9"); await page.getByRole("button", { name: "Complete sale" }).click(); await page.getByRole("link", { name: "View bill" }).click();
-  await page.getByRole("button", { name: "WhatsApp" }).click(); await page.getByLabel("WhatsApp number").fill("071 234 5678");
-  const href = await page.getByRole("link", { name: "Open WhatsApp" }).getAttribute("href"); expect(href).toMatch(/^https:\/\/wa\.me\/94712345678\?text=/); expect(decodeURIComponent(href!)).toContain("HB Pencil"); await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "WhatsApp" }).click(); await page.getByLabel(/^WhatsApp number/).fill("071 234 5678");
+  const got = page.waitForEvent("download"); await page.getByRole("button", { name: "Download bill picture" }).first().click(); expect((await got).suggestedFilename()).toMatch(/^MAIN-\d+\.png$/);
+  const href = await page.getByRole("link", { name: "Message only" }).getAttribute("href"); expect(href).toMatch(/^https:\/\/wa\.me\/94712345678\?text=/); expect(decodeURIComponent(href!)).toContain("HB Pencil"); await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Edit bill" }).click(); await page.getByLabel("Reason").fill("Wrong quantity"); await page.getByRole("button", { name: "Cancel and open again" }).click();
   const bill = page.getByRole("region", { name: "Bill" }); await expect(bill.getByText("HB Pencil")).toBeVisible(); await bill.getByLabel(/^Quantity/).fill("3"); await page.keyboard.press("F9"); await page.getByRole("button", { name: "Complete sale" }).click(); await page.getByRole("link", { name: "View bill" }).click();
   await page.getByRole("button", { name: "Cancel bill" }).click(); await page.getByLabel("Reason").fill("Test"); await page.getByRole("dialog").getByRole("button", { name: "Cancel bill" }).click();
@@ -125,4 +126,11 @@ for (const width of [360, 768, 1024, 1440]) test(`every owner page fits ${width}
       const over = await page.evaluate(() => { const m = document.getElementById("main")!; return Math.max(document.documentElement.scrollWidth - innerWidth, m.scrollWidth - m.clientWidth); }); expect(over, `${r} ${lang}`).toBeLessThanOrEqual(0);
       if (process.env.SHOTS && (width === 360 || width === 1440)) await page.screenshot({ path: `${process.env.SHOTS}/${width}-${lang}${r.replaceAll("/", "_")}.png` }); } }
   expect(errors).toEqual([]);
+});
+
+test("shares a picture of the bill together with the message", async ({ page }) => {
+  await page.addInitScript(() => { (navigator as any).canShare = () => true; (navigator as any).share = async (d: any) => { const f = d.files[0], b = new Uint8Array(await f.arrayBuffer()); (window as any).sent = { name: f.name, type: f.type, text: d.text, size: b.length }; }; });
+  await signIn(page, "manager"); await page.goto("/sales"); await page.getByRole("button", { name: /MAIN-/ }).first().click(); await page.getByRole("button", { name: "WhatsApp" }).click();
+  await page.getByRole("button", { name: "Send bill and message" }).click(); await expect(page.getByRole("dialog")).toBeHidden();
+  const sent = await page.evaluate(() => (window as any).sent); expect(sent.name).toMatch(/^MAIN-\d+\.png$/); expect(sent).toMatchObject({ type: "image/png" }); expect(sent.size).toBeGreaterThan(20000); expect(sent.text).toContain("Total: LKR");
 });

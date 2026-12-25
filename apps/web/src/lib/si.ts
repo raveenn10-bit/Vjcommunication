@@ -680,4 +680,12 @@ export const si: Record<string, string> = {
   "Welcome back": "ආයුබෝවන්",
   "Show characters": "අකුරු පෙන්වන්න",
   "Hide characters": "අකුරු හංගන්න",
+  "Send bill and message": "බිලයි පණිවිඩයයි යවන්න",
+  "Message only": "පණිවිඩය විතරක්",
+  "Download bill picture": "බිලේ පින්තූරය බාගන්න",
+  "The bill picture was downloaded": "බිලේ පින්තූරය බාගත්තා",
+  "The bill picture could not be made. You can still send the message.": "බිලේ පින්තූරය හදන්න බැරි වුණා. පණිවිඩය යවන්න පුළුවන්.",
+  "WhatsApp number (for message only)": "WhatsApp අංකය (පණිවිඩය විතරක් යවන්න)",
+  "Choose WhatsApp in the next screen, then the customer. The bill and the message go together. If the message is missing, paste it: it is already copied.": "ඊළඟ screen එකේ WhatsApp තෝරලා, පාරිභෝගිකයා තෝරන්න. බිලයි පණිවිඩයයි එකට යනවා. පණිවිඩය නැත්නම් paste කරන්න; ඒක දැනටමත් copy වෙලා.",
+  "This browser cannot attach files. Download the bill, open the chat with Message only, then attach the picture there.": "මේ browser එකෙන් file යවන්න බැහැ. බිල බාගෙන, 'පණිවිඩය විතරක්' ඔබලා chat එක ඇරලා, එතනින් පින්තූරය attach කරන්න.",
 };

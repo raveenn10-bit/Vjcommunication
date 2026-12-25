@@ -1,7 +1,7 @@
 import { formatLKR, normalizePhone } from "@vj/domain";
 import { useQueryClient } from "@tanstack/react-query";
-import { MessageCircle, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { Download, MessageCircle, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { si } from "../lib/si";
 import { api, mode, useAction } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -22,8 +22,32 @@ export function billText(s: Sale) {
     ...s.items.map((x) => `${(s.receipt.language === "si" && x.nameSi) || x.nameEn}\n  ${x.quantity} ${x.unitLabel} x ${formatLKR(x.priceMinor)} = ${formatLKR(x.grossMinor)}`), "",
     ...(s.discountMinor ? [`${t("Discount")}: -${formatLKR(s.discountMinor)}`] : []), `*${t("Total")}: LKR ${formatLKR(s.totalMinor)}*`, ...s.payments.map((p) => `${t(METHOD[p.method]!)}: ${formatLKR(p.appliedMinor)}`), ...(s.returnedMinor ? [`${t("Returned")}: ${formatLKR(s.returnedMinor)}`] : []), ...(s.receipt.footerText ? ["", s.receipt.footerText] : [])].filter((x, k, a) => x !== "" || a[k - 1] !== "").join("\n");
 }
-/** Opens WhatsApp with the message ready. The person still presses Send there. */
-export function WhatsApp({ phone, text, className }: { phone?: string | null; text: string; className?: string }) {
-  const { t } = useSession(), [open, setOpen] = useState(false), [to, setTo] = useState(phone ?? ""), [body, setBody] = useState(text), n = waNumber(to);
-  return <><Button className={className} onClick={() => { setTo(phone ?? ""); setBody(text); setOpen(true); }}><MessageCircle className="size-4" aria-hidden />WhatsApp</Button>{open && <Dialog title={t("Send by WhatsApp")} onClose={() => setOpen(false)} foot={n ? <a href={`https://wa.me/${n}?text=${encodeURIComponent(body)}`} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)} className="inline-flex min-h-11 items-center rounded-lg bg-brand px-4 font-medium text-white hover:bg-brand-ink">{t("Open WhatsApp")}</a> : <Button disabled>{t("Open WhatsApp")}</Button>}><div className="grid gap-4"><Text autoFocus={!phone} type="tel" label={t("WhatsApp number")} value={to} onValue={setTo} error={to && !n ? "Enter a full phone number" : undefined} /><div className="grid gap-1.5"><label htmlFor="wa-body" className="font-medium">{t("Message")}</label><textarea id="wa-body" rows={10} className="field py-2" value={body} onChange={(e) => setBody(e.target.value)} /></div><p className="text-mute">{t("WhatsApp opens with this message. Press Send there.")}</p></div></Dialog>}</>;
+/**
+ * With a bill: the phone's share sheet sends a picture of the bill and the message together, and the person picks WhatsApp and the customer there.
+ * WhatsApp links cannot carry a file, so "message only" is the way that opens the typed number. Nothing is ever sent without the person pressing Send.
+ */
+export function WhatsApp({ phone, text, className, bill }: { phone?: string | null; text: string; className?: string; bill?: Sale }) {
+  const { t } = useSession(), [open, setOpen] = useState(false);
+  return <><Button className={className} onClick={() => setOpen(true)}><MessageCircle className="size-4" aria-hidden />WhatsApp</Button>{open && <Send phone={phone ?? ""} text={text} bill={bill} title={t("Send by WhatsApp")} onClose={() => setOpen(false)} />}</>;
+}
+function Send({ phone, text, bill, title, onClose }: { phone: string; text: string; bill?: Sale; title: string; onClose: () => void }) {
+  const { t } = useSession(), toast = useToast(), [to, setTo] = useState(phone), [body, setBody] = useState(text), n = waNumber(to), [file, setFile] = useState<File | null>(null), [bad, setBad] = useState(false), sale = useRef(bill);
+  // Made as soon as the window opens: a phone only allows sharing straight after a tap, so the file has to be ready by then.
+  useEffect(() => { let on = true; if (sale.current) import("../lib/bill-image").then((m) => m.billImage(sale.current!)).then((f) => on && setFile(f), () => on && setBad(true)); return () => { on = false; }; }, []);
+  const url = useMemo(() => (file ? URL.createObjectURL(file) : ""), [file]); useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  const canShare = !!file && !!navigator.canShare?.({ files: [file] });
+  const save = () => { const a = document.createElement("a"); a.href = url; a.download = file!.name; a.click(); };
+  const share = async () => {
+    // Some phones pass on only the file. The message is copied too, so it can be pasted in the chat.
+    void navigator.clipboard?.writeText(body).catch(() => {});
+    try { await navigator.share({ files: [file!], text: body }); onClose(); } catch (e) { if ((e as Error).name !== "AbortError") { save(); toast(t("The bill picture was downloaded")); } }
+  };
+  const link = `https://wa.me/${n}?text=${encodeURIComponent(body)}`, base = "inline-flex min-h-11 items-center justify-center rounded-lg px-4 font-medium";
+  const chat = n ? <a href={link} target="_blank" rel="noopener noreferrer" onClick={onClose} className={`${base} ${bill ? "border border-field bg-white hover:bg-canvas" : "bg-brand text-white hover:bg-brand-ink"}`}>{t(bill ? "Message only" : "Open WhatsApp")}</a> : <Button disabled>{t(bill ? "Message only" : "Open WhatsApp")}</Button>;
+  return <Dialog title={title} onClose={onClose} foot={<>{chat}{bill && !bad && <Button kind="primary" busy={!file} disabled={!file} onClick={() => { if (canShare) void share(); else { save(); toast(t("The bill picture was downloaded")); } }}>{t(!file || canShare ? "Send bill and message" : "Download bill picture")}</Button>}</>}><div className="grid gap-4">
+    {bad && <Alert>{t("The bill picture could not be made. You can still send the message.")}</Alert>}
+    {url && <div className="flex items-center gap-3 rounded-lg border border-line bg-canvas p-3"><img src={url} alt={t("Bill")} className="h-28 w-20 shrink-0 rounded border border-line bg-white object-cover object-top" /><span className="min-w-0 flex-1 truncate font-medium">{file!.name}</span><Button kind="quiet" className="!px-3" aria-label={t("Download bill picture")} onClick={save}><Download className="size-4" aria-hidden /></Button></div>}
+    <div className="grid gap-1.5"><label htmlFor="wa-body" className="font-medium">{t("Message")}</label><textarea id="wa-body" rows={bill ? 7 : 10} className="field py-2" value={body} onChange={(e) => setBody(e.target.value)} /></div>
+    {bill && <p className="text-mute">{t(canShare || !file ? "Choose WhatsApp in the next screen, then the customer. The bill and the message go together. If the message is missing, paste it: it is already copied." : "This browser cannot attach files. Download the bill, open the chat with Message only, then attach the picture there.")}</p>}
+    <Text type="tel" label={t(bill ? "WhatsApp number (for message only)" : "WhatsApp number")} value={to} onValue={setTo} error={to && !n ? "Enter a full phone number" : undefined} />{!bill && <p className="text-mute">{t("WhatsApp opens with this message. Press Send there.")}</p>}</div></Dialog>;
 }
