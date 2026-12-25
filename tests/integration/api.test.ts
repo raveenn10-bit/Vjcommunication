@@ -163,12 +163,17 @@ describe("cash, stock and import", () => {
     const { results } = await S.db.prepare("SELECT s.product_id FROM branch_stock s LEFT JOIN (SELECT branch_id, product_id, SUM(signed_qty_base) q, SUM(signed_value_minor) v FROM stock_movements GROUP BY 1,2) m USING (branch_id, product_id) WHERE s.qty_base<>m.q OR s.inventory_value_minor<>m.v").all();
     expect(results).toHaveLength(0);
   });
-  it("creates one shop barcode per product, even when asked many times at once", async () => {
-    const a = await mkProduct(owner), b = await mkProduct(owner, { barcodes: ["4006381333931"] }), c2 = await mkProduct(owner), make = (id: string, by = owner) => by("POST", `/products/${id}/barcode`, {});
-    const r = await Promise.all([make(a), make(a), make(c2)]), codes = r.map((x) => x.data.code);
-    expect(codes[0]).toMatch(/^2\d{7}$/); expect(codes[1]).toBe(codes[0]); expect(codes[2]).not.toBe(codes[0]);
-    expect((await make(b)).data.code).toBe("4006381333931"); expect((await make(a, cashier)).status).toBe(403);
-    expect((await cashier("GET", `/products/barcode/${codes[0]}?branchId=b1`)).data.id).toBe(a);
+  it("every product gets its own barcode: on creation, for a whole list, and when many ask at once", async () => {
+    const codeOf = async (id: string) => (await owner("GET", `/products/${id}?branchId=b1`)).data.barcodes as string[], make = (productIds: string[], mode: string, by = owner) => by("POST", "/products/barcodes", { productIds, mode });
+    const ids = await Promise.all(Array.from({ length: 6 }, () => mkProduct(owner))), factory = await mkProduct(owner, { barcodes: ["4006381333931"] }), service = await mkProduct(owner, { kind: "SERVICE" });
+    const first = (await Promise.all(ids.map(codeOf))).flat(); expect(first.every((x) => /^2\d{7}$/.test(x))).toBe(true); expect(new Set(first).size).toBe(6);
+    expect([await codeOf(factory), await codeOf(service)]).toEqual([["4006381333931"], []]);
+    expect((await make([factory, ...ids], "missing")).data[factory]).toBe("4006381333931"); expect(await codeOf(ids[0]!)).toHaveLength(1);
+    const runs = await Promise.all([make([...ids, factory, service], "new"), make([...ids, factory], "new")]); expect(runs.map((r) => r.status)).toEqual([201, 201]);
+    const all = (await Promise.all([...ids, factory].map(codeOf))).flat(); expect(all).toHaveLength(7 * 3); expect(new Set(all).size).toBe(all.length); expect(await codeOf(service)).toEqual([]);
+    // The old code and the new code both find the same product.
+    const [old, , latest] = await codeOf(ids[2]!); for (const x of [old, latest]) expect((await cashier("GET", `/products/barcode/${x}?branchId=b1`)).data.id).toBe(ids[2]);
+    expect((await make(ids, "new", cashier)).status).toBe(403);
   });
   it("import keeps leading zeros, flags bad rows, and repeating it adds nothing", async () => {
     const head = "sku,name_en,barcode,category,kind,unit,cost,price,opening_qty,branch_code\n";

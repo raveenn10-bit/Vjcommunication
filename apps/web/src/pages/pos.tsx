@@ -117,7 +117,7 @@ export default function Pos() {
       {!dq && <div className="-mx-1 flex shrink-0 gap-2 overflow-x-auto px-1 py-1" role="group" aria-label={t("Categories")}>{[{ id: "", name: t("All"), active: 1, productCount: 1 }, ...(cats.data ?? [])].filter((c) => c.active && c.productCount).map((c) => <button key={c.id} type="button" aria-pressed={cat === c.id} onClick={() => setCat(c.id)} className={cx("min-h-10 shrink-0 rounded-lg border px-3 font-medium", cat === c.id ? "border-navy bg-navy text-white" : "border-field bg-white hover:bg-canvas")}>{c.name}</button>)}</div>}
       <div className="min-h-0 flex-1 overflow-y-auto pb-24 lg:pb-0">
         {list.isPending ? <Loading /> : list.isError && !list.data ? <Failed error={list.error} retry={() => list.refetch()} /> : !list.data!.length ? <Empty>{t("No products found")}</Empty> :
-          <ul className="grid grid-cols-2 gap-2 md:grid-cols-3 2xl:grid-cols-4">{list.data!.map((p, k) => { const out = p.kind === "STOCK" && !p.stockQty; return <li key={p.id}><button type="button" onClick={() => add(p)} disabled={out} className={cx("panel grid h-full min-h-24 w-full content-between gap-2 p-3 text-left transition-colors hover:border-brand disabled:opacity-60 disabled:hover:border-line", dq && k === hi && "border-brand ring-1 ring-brand")}>
+          <ul className="grid grid-cols-2 gap-2 md:grid-cols-3 2xl:grid-cols-4">{list.data!.map((p, k) => { const out = p.kind === "STOCK" && !p.stockQty; return <li key={p.id}><button type="button" onClick={() => add(p)} disabled={out} className={cx("panel m-tile grid h-full min-h-24 w-full content-between gap-2 p-3 text-left hover:border-brand disabled:opacity-60 disabled:hover:border-line", dq && k === hi && "border-brand ring-1 ring-brand")}>
             <span className="line-clamp-2 font-medium leading-snug">{nameOf(p)}</span>
             <span className="flex flex-wrap items-baseline justify-between gap-x-2"><Money v={p.priceMinor} className="text-base font-semibold" /><span className={cx("num text-xs", out ? "font-medium text-bad" : p.kind === "STOCK" && p.stockQty! <= p.minQty ? "font-medium text-warn" : "text-mute")}>{p.kind === "SERVICE" ? `/ ${p.baseUnit}` : out ? t("Out of stock") : `${p.stockQty} ${p.baseUnit}`}</span></span>
           </button></li>; })}</ul>}
@@ -129,7 +129,7 @@ export default function Pos() {
         <div className="flex items-center gap-2 border-b border-line p-3"><Button className="min-w-0 flex-1 !justify-start" onClick={() => setBox("customer")} title="F4"><UserRound className="size-4 shrink-0" aria-hidden /><span className="truncate">{customer ? customer.name : t("Add customer")}</span></Button>
           {customer && <Button kind="quiet" onClick={() => setCustomer(null)}>{t("Remove")}</Button>}{cart.length > 0 && <Button kind="quiet" aria-label={t("Clear bill")} title={t("Clear bill")} className="!px-3" onClick={() => { if (confirm(t("Clear this bill?"))) clear(); }}><Trash2 className="size-5" /></Button>}</div>
         <ul className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">{!cart.length && <li><Empty>{t("Scan or choose a product to start")}</Empty></li>}
-          {cart.map((l, k) => <li key={k} className="grid gap-1.5 border-b border-line px-3 py-2.5">
+          {cart.map((l, k) => <li key={`${l.p.id}-${k}`} className="m-line grid gap-1.5 border-b border-line px-3 py-2.5">
             <div className="flex items-start justify-between gap-3"><span className="font-medium leading-snug">{nameOf(l.p)}</span><Money v={priced?.lines[k]?.grossMinor} className="font-semibold" /></div>
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex items-center rounded-lg border border-field"><button type="button" aria-label={t("Less")} className="grid size-10 place-content-center" onClick={() => (l.qty > 1 ? edit(k, { qty: l.qty - 1 }) : remove(k))}>{l.qty > 1 ? <Minus className="size-4" /> : <Trash2 className="size-4" />}</button>
@@ -144,7 +144,7 @@ export default function Pos() {
         <div className="grid gap-2 border-t border-line p-3 max-lg:pb-20">
           {!!priced && (priced.discountMinor > 0 || priced.taxMinor > 0) && <><Sum k={t("Subtotal")} v={priced.subtotalMinor} />{priced.discountMinor > 0 && <Sum k={t("Discount")} v={-priced.discountMinor} />}{priced.taxMinor > 0 && <Sum k={tax.name} v={priced.taxMinor} />}</>}
           {!priced && <Alert>{t("The discount is more than the bill")}</Alert>}
-          <div className="flex items-baseline justify-between"><span className="text-base font-medium">{t("Total")} <span className="text-mute">({units})</span></span><Money v={priced?.totalMinor ?? 0} className="text-3xl font-semibold" /></div>
+          <div className="flex items-baseline justify-between"><span className="text-base font-medium">{t("Total")} <span className="text-mute">({units})</span></span><span key={priced?.totalMinor ?? 0} className="m-bump"><Money v={priced?.totalMinor ?? 0} className="text-3xl font-semibold" /></span></div>
           <div className="grid grid-cols-2 gap-2">
             <Button disabled={!cart.length} onClick={() => setBox("hold")} title="F6"><PauseCircle className="size-4" aria-hidden />{t("Hold")}</Button>
             {can("sales.discount") ? <Button disabled={!cart.length} onClick={() => setBox("discount")} title="F8"><Tag className="size-4" aria-hidden />{t("Discount")}</Button> : <Button disabled={!last} onClick={reprint} title="F10"><Printer className="size-4" aria-hidden />{t("Reprint last")}</Button>}
@@ -171,7 +171,7 @@ const Sum = ({ k, v }: { k: string; v: number }) => <div className="flex justify
 
 function Done({ s, onNew }: { s: Sale; onNew: () => void }) {
   const { t } = useSession(), change = s.payments.find((p) => p.method === "cash")?.changeMinor ?? 0;
-  return <div className="grid flex-1 content-center gap-5 p-6 text-center" role="status"><div className="mx-auto grid size-14 place-content-center rounded-full bg-good-soft text-good"><Tick className="size-7" aria-hidden /></div>
+  return <div className="m-stack grid flex-1 content-center gap-5 p-6 text-center" role="status"><div className="m-pop mx-auto grid size-14 place-content-center rounded-full bg-good-soft text-good"><Tick className="size-7" aria-hidden /></div>
     <div><h2 className="text-lg font-semibold">{t("Bill saved")}</h2><p className="num text-mute">{s.invoiceNo} · {formatLKR(s.totalMinor)}</p></div>
     {s.payments.some((p) => p.method === "cash") && <div><p className="text-mute">{t("Change")}</p><Money v={change} className="text-4xl font-semibold" /></div>}
     <div className="grid gap-2"><Button autoFocus kind="primary" className="min-h-12" onClick={() => printSale(s)}><Printer className="size-5" aria-hidden />{t("Print receipt")}</Button><WhatsApp className="min-h-12" phone={s.customerPhone} text={billText(s)} /><Button className="min-h-12" onClick={onNew}>{t("New bill")}</Button><Link to={`/sales/${s.id}`} className="py-2 font-medium text-brand-ink hover:underline">{t("View bill")}</Link></div></div>;
@@ -210,9 +210,12 @@ function Pay({ cart, bill, customer, heldId, branchId, expected, initial, onClos
       throw e;
     }
   });
+  // A fast cashier can press Enter before the server has confirmed the prices. Keep that press and finish as soon as they arrive, but never when the total changed.
+  const [queued, setQueued] = useState(false), ok = !!Q && !bad && !short?.length, { run } = pay;
+  useEffect(() => { if (queued && (Q || quote.isError)) { setQueued(false); if (ok && !changed) void run(); } }, [queued, Q, quote.isError, ok, changed, run]);
   const round = [...new Set([total, ...[10000, 50000, 100000, 500000].map((n) => Math.ceil(total / n) * n)])].filter((n) => n > 0).slice(0, 5), tab = (m: typeof mode, label: string) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => { setMode(m); setConfirmed(false); }} className={cx("min-h-11 rounded-lg border px-2 font-medium", mode === m ? "border-navy bg-navy text-white" : "border-field hover:bg-canvas")}>{t(label)}</button>;
-  return <Dialog title={t("Payment")} onClose={() => !pay.busy && onClose()} foot={<><Button onClick={onClose} disabled={pay.busy}>{t("Back")}</Button><Button kind="primary" form="pay" type="submit" className="min-w-40" busy={pay.busy} disabled={!Q || !!bad || !!short?.length}>{t("Complete sale")}</Button></>}>
-    <form id="pay" className="grid gap-4" onSubmit={(e) => { e.preventDefault(); if (Q && !bad && !short?.length) void pay.run(); }}>
+  return <Dialog title={t("Payment")} onClose={() => !pay.busy && onClose()} foot={<><Button onClick={onClose} disabled={pay.busy}>{t("Back")}</Button><Button kind="primary" form="pay" type="submit" className="min-w-40" busy={pay.busy || queued} disabled={!ok}>{t("Complete sale")}</Button></>}>
+    <form id="pay" className="grid gap-4" onKeyDown={(e) => { if (e.key === "Enter" && !Q && !bad && (e.target as HTMLElement).tagName === "INPUT") { e.preventDefault(); setQueued(true); } }} onSubmit={(e) => { e.preventDefault(); if (ok) void run(); else if (!Q && !bad) setQueued(true); }}>
       <div className="text-center"><p className="text-mute">{t("To pay")}</p><p className="num text-4xl font-semibold">{formatLKR(total)}</p></div>
       {changed && <div role="alert" className="rounded-lg bg-warn-soft px-3 py-2.5 text-warn">{t("The price changed. The new total is shown here.")}</div>}
       <Alert error={quote.error} />{pay.error && <Alert error={pay.error} />}

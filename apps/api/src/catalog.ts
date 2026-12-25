@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { AdjustmentInput, BranchPriceInput, CategoryInput, ImportPreviewInput, ProductInput, ProductPatch, PurchaseInput, SupplierInput } from "@vj/contracts";
+import { AdjustmentInput, BarcodesInput, BranchPriceInput, CategoryInput, ImportPreviewInput, ProductInput, ProductPatch, PurchaseInput, SupplierInput } from "@vj/contracts";
 import { mulDivRound, normalizeBarcode, normalizePhone, parseCsv, parseLKR, toCsv } from "@vj/domain";
 import { ApiError, audit, body, can, canAny, IN, like, need, needAny, needBusiness, now, page, paged, postOnce, removeOrHide, run, scope, sha256, uid, type AppEnv, type Ctx, type Row } from "./lib";
 
@@ -12,7 +12,7 @@ const hideCost = (c: Ctx, r: Row, branchId?: string) => {
 const SELECT = `SELECT p.id, p.sku, p.name_en AS nameEn, p.name_si AS nameSi, p.kind, p.category_id AS categoryId, cat.name AS categoryName, p.base_unit AS baseUnit,
   COALESCE(bp.price_minor, p.selling_minor) AS priceMinor, p.selling_minor AS sellingMinor, bp.price_minor AS branchPriceMinor, p.default_cost_minor AS defaultCostMinor, p.taxable, p.active, p.min_qty AS minQty, p.version,
   CASE WHEN p.kind='STOCK' THEN COALESCE(s.qty_base,0) END AS stockQty, s.inventory_value_minor AS stockValueMinor,
-  (SELECT json_group_array(normalized_code) FROM product_barcodes b WHERE b.product_id=p.id) AS barcodes,
+  (SELECT json_group_array(code) FROM (SELECT normalized_code AS code FROM product_barcodes b WHERE b.product_id=p.id ORDER BY b.rowid)) AS barcodes,
   (SELECT json_group_array(json_object('id',id,'label',label,'multiplier',multiplier,'sellingMinor',selling_minor)) FROM product_units pu WHERE pu.product_id=p.id AND pu.active=1) AS units
   FROM products p LEFT JOIN categories cat ON cat.id=p.category_id LEFT JOIN branch_prices bp ON bp.product_id=p.id AND bp.branch_id=?1 LEFT JOIN branch_stock s ON s.product_id=p.id AND s.branch_id=?1`;
 const shape = (r: Row) => ({ ...r, taxable: !!r.taxable, active: !!r.active, barcodes: JSON.parse(r.barcodes), units: JSON.parse(r.units) }) as Row;
@@ -23,6 +23,11 @@ const branchOf = (c: Ctx) => {
 };
 const barcodeStmts = (db: D1Database, biz: string, id: string, codes: string[]) => [...new Set(codes.map(normalizeBarcode).filter(Boolean))].map((x) =>
   db.prepare("INSERT INTO product_barcodes (business_id, product_id, normalized_code) VALUES (?,?,?)").bind(biz, id, x));
+
+/** Shop-made barcodes: 8 digits counting up from 20000001. One statement takes the next numbers, and the primary key forbids repeats, so no two products can share one. */
+const shopBarcodes = (db: D1Database, biz: string, idsJson: string, onlyMissing: boolean) =>
+  db.prepare(`INSERT INTO product_barcodes (business_id, product_id, normalized_code) SELECT ?1, p.id, printf('%08d', COALESCE((SELECT MAX(CAST(normalized_code AS INTEGER)) FROM product_barcodes WHERE business_id=?1 AND normalized_code GLOB '2[0-9][0-9][0-9][0-9][0-9][0-9][0-9]'), 20000000) + ROW_NUMBER() OVER (ORDER BY p.name_en, p.id))
+    FROM products p WHERE p.business_id=?1 AND p.kind='STOCK' AND p.id IN (SELECT value FROM json_each(?2)) AND (NOT ?3 OR NOT EXISTS (SELECT 1 FROM product_barcodes b WHERE b.product_id=p.id))`).bind(biz, idsJson, +onlyMissing);
 
 export const catalog = new Hono<AppEnv>()
   .get("/categories", async (c) => c.json({ data: (await c.env.DB.prepare("SELECT c.id, c.name, c.active, (SELECT COUNT(*) FROM products p WHERE p.category_id=c.id AND p.active=1) AS productCount FROM categories c WHERE business_id=? ORDER BY c.name").bind(c.var.user.businessId).all()).results }))
@@ -61,7 +66,7 @@ export const catalog = new Hono<AppEnv>()
     await run(c, [
       db.prepare("INSERT INTO products (id,business_id,sku,name_en,name_si,kind,category_id,base_unit,selling_minor,default_cost_minor,taxable,active,min_qty,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
         .bind(id, u.businessId, i.sku, i.nameEn, i.nameSi, i.kind, i.categoryId, i.baseUnit, i.sellingMinor, i.defaultCostMinor, +i.taxable, +i.active, i.minQty, t, t),
-      ...barcodeStmts(db, u.businessId, id, i.barcodes),
+      ...barcodeStmts(db, u.businessId, id, i.barcodes), shopBarcodes(db, u.businessId, JSON.stringify([id]), true),
       ...i.units.map((x) => db.prepare("INSERT INTO product_units (id,business_id,product_id,label,multiplier,selling_minor) VALUES (?,?,?,?,?,?)").bind(uid(), u.businessId, id, x.label, x.multiplier, x.sellingMinor)),
       audit(c, "product.create", "product", id, { sku: i.sku, sellingMinor: i.sellingMinor }),
     ]);
@@ -85,17 +90,15 @@ export const catalog = new Hono<AppEnv>()
     ]);
     return c.json({ data: { id } });
   })
-  .post("/products/:id/barcode", async (c) => {
-    // Shop-made barcode for goods that came without one: 8 digits from 20000001. Nothing happens when a barcode already exists.
-    const u = needAny(c, "catalog.manage"), id = c.req.param("id"), db = c.env.DB;
+  .post("/products/barcodes", async (c) => {
+    // mode "missing" fills in products without a barcode; "new" gives every product another one. Older codes keep working, because labels may already be on the goods.
+    const u = needAny(c, "catalog.manage"), i = await body(c, BarcodesInput), db = c.env.DB, ids = JSON.stringify([...new Set(i.productIds)]);
     await run(c, [
-      db.prepare(`INSERT INTO product_barcodes (business_id, product_id, normalized_code) SELECT ?1, p.id, printf('%08d', COALESCE((SELECT MAX(CAST(normalized_code AS INTEGER)) FROM product_barcodes WHERE business_id=?1 AND normalized_code GLOB '2[0-9][0-9][0-9][0-9][0-9][0-9][0-9]'), 20000000) + 1)
-        FROM products p WHERE p.id=?2 AND p.business_id=?1 AND NOT EXISTS (SELECT 1 FROM product_barcodes WHERE product_id=p.id)`).bind(u.businessId, id),
-      db.prepare("UPDATE products SET version=version+1 WHERE id=? AND business_id=?").bind(id, u.businessId), audit(c, "product.barcode", "product", id),
+      db.prepare(`UPDATE products SET version=version+1 WHERE business_id=? AND kind='STOCK' AND id ${IN}`).bind(u.businessId, ids),
+      shopBarcodes(db, u.businessId, ids, i.mode === "missing"), audit(c, "product.barcodes", "product", i.productIds.length === 1 ? i.productIds[0]! : "many", { mode: i.mode, products: i.productIds.length }),
     ]);
-    const code = await db.prepare("SELECT normalized_code AS x FROM product_barcodes WHERE product_id=? AND business_id=? LIMIT 1").bind(id, u.businessId).first<string>("x");
-    if (!code) throw new ApiError(404, "NOT_FOUND", "Product not found");
-    return c.json({ data: { code } }, 201);
+    const { results } = await db.prepare(`SELECT product_id AS id, normalized_code AS code FROM product_barcodes WHERE business_id=? AND product_id ${IN} ORDER BY rowid`).bind(u.businessId, ids).all<Row>();
+    return c.json({ data: Object.fromEntries(results.map((r) => [r.id, r.code])) }, 201);
   })
   .delete("/products/:id", async (c) => {
     const u = needBusiness(c, "catalog.manage"), id = c.req.param("id"), db = c.env.DB, own = "(SELECT id FROM products WHERE id=? AND business_id=?)";
@@ -243,6 +246,7 @@ export const catalog = new Hono<AppEnv>()
         db.prepare("INSERT INTO categories (id,business_id,name) SELECT lower(hex(randomblob(16))), ?1, n FROM (SELECT DISTINCT value->>'category' COLLATE NOCASE AS n FROM json_each(?2)) WHERE n<>'' AND NOT EXISTS (SELECT 1 FROM categories WHERE business_id=?1 AND name=n COLLATE NOCASE)").bind(biz, j),
         db.prepare("INSERT INTO products (id,business_id,sku,name_en,name_si,kind,category_id,base_unit,selling_minor,default_cost_minor,min_qty,created_at,updated_at) SELECT value->>'id',?1,value->>'sku',value->>'nameEn',value->>'nameSi',value->>'kind',(SELECT id FROM categories WHERE business_id=?1 AND name=value->>'category' COLLATE NOCASE),value->>'unit',value->>'price',value->>'cost',value->>'minQty',?2,?2 FROM json_each(?3)").bind(biz, t, j),
         db.prepare("INSERT INTO product_barcodes (business_id,product_id,normalized_code) SELECT ?,value->>'id',value->>'barcode' FROM json_each(?) WHERE value->>'barcode'<>''").bind(biz, j),
+        shopBarcodes(db, biz, JSON.stringify(results.map((r) => JSON.parse(r.normalized_json).id)), true),
         db.prepare("INSERT INTO stock_movements (id,business_id,branch_id,product_id,signed_qty_base,signed_value_minor,kind,source_type,source_id,source_line_id,reason,actor_id,created_at) SELECT lower(hex(randomblob(16))),?,value->>'branchId',value->>'id',value->>'qty',(value->>'qty')*(value->>'cost'),'OPENING','IMPORT',?,value->>'id','CSV import',?,? FROM json_each(?) WHERE value->>'qty'>0").bind(biz, id, u.id, t, j),
         db.prepare(`UPDATE import_rows SET status='COMMITTED' WHERE job_id=? AND row_no ${IN}`).bind(id, nos),
         db.prepare("UPDATE import_jobs SET status=CASE WHEN EXISTS (SELECT 1 FROM import_rows WHERE job_id=?1 AND status='VALID') THEN 'COMMITTING' ELSE 'DONE' END WHERE id=?1").bind(id),

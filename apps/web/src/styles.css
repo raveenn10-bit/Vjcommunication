@@ -29,8 +29,35 @@
   .cards td:first-child { font-weight: 600; text-align: left; }
   .cards td:first-child::before, .cards td:empty { display: none; }
 }
-dialog[open] { animation: rise 160ms ease-out; }
-@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+/* Motion: short, one-time and never in the way. Nothing waits for an animation, and "reduce motion" on the device turns all of it off. */
+:root { --ease: cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes slide-left { from { transform: translateX(-100%); } }
+@keyframes line-in { from { opacity: 0; transform: translateX(16px); background: var(--color-brand-soft); } }
+@keyframes bump { 40% { transform: scale(1.06); } }
+@keyframes pop { from { opacity: 0; transform: scale(0.5); } 60% { transform: scale(1.12); } }
+@keyframes draw { from { stroke-dashoffset: 24; } }
+@keyframes grow-y { from { transform: scaleY(0); } }
+@keyframes grow-x { from { transform: scaleX(0); } }
+dialog[open] { animation: rise 200ms var(--ease); }
+dialog[open]::backdrop { animation: fade 200ms ease-out; }
+.m-page { animation: fade 160ms ease-out; }
+.m-stack > * { animation: rise 260ms var(--ease) backwards; }
+.m-stack > :nth-child(2) { animation-delay: 40ms; } .m-stack > :nth-child(3) { animation-delay: 80ms; } .m-stack > :nth-child(4) { animation-delay: 120ms; } .m-stack > :nth-child(n + 5) { animation-delay: 150ms; }
+.m-rise { animation: rise 220ms var(--ease); }
+.m-fade { animation: fade 180ms ease-out; }
+.m-drawer { animation: slide-left 220ms var(--ease); }
+.m-line { animation: line-in 220ms var(--ease); }
+.m-bump { display: inline-block; animation: bump 180ms ease-out; }
+.m-pop { animation: pop 320ms var(--ease); }
+.m-pop svg path { stroke-dasharray: 24; animation: draw 260ms 140ms ease-out backwards; }
+.m-bar-y { transform-origin: bottom; animation: grow-y 420ms var(--ease) backwards; }
+.m-bar-x { transform-origin: left; animation: grow-x 420ms var(--ease) backwards; }
+@media (hover: hover) { .m-tile:hover:enabled { transform: translateY(-2px); box-shadow: 0 6px 16px rgb(20 36 61 / 0.1); } }
+.m-tile { transition: transform 140ms var(--ease), box-shadow 140ms, border-color 140ms; }
+.m-tile:active:enabled, .m-press:active:enabled { transform: scale(0.97); }
+.m-press { transition: transform 100ms, background-color 150ms, filter 150ms; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
 
 .receipt { color: #000; background: #fff; font-family: var(--font-sans); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

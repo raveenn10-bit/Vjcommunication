@@ -25,6 +25,13 @@ test("cashier scans, sells and prints using the keyboard", async ({ page }) => {
   await expect.poll(() => page.evaluate(() => (window as any).printed.length)).toBe(1);
   const text = await page.evaluate(() => (window as any).printed[0]); expect(text).toContain("70.00"); expect(text).toContain("MAIN-");
 });
+test("Enter pressed before the prices arrive still completes the sale once", async ({ page }) => {
+  await signIn(page, "cashier"); await shift(page);
+  await page.route("**/sales/quote", async (r) => { await new Promise((k) => setTimeout(k, 1500)); await r.continue(); });
+  let posts = 0; page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/api/v1/sales")) posts++; });
+  await page.getByRole("button", { name: /HB Pencil/ }).first().click(); await page.keyboard.press("F9"); await page.getByLabel("Cash received").fill("50"); await page.keyboard.press("Enter"); await page.keyboard.press("Enter");
+  await expect(page.getByText("Bill saved")).toBeVisible(); expect(posts).toBe(1);
+});
 test("a lost connection never shows a false success and never doubles the bill", async ({ page }) => {
   await signIn(page, "cashier"); await shift(page);
   await page.getByRole("button", { name: /HB Pencil/ }).first().click(); await page.keyboard.press("F9");
@@ -57,7 +64,7 @@ for (const [size, w, h] of [["30x15", 30, 15], ["40x20", 40, 20]] as const) test
   await page.getByLabel("Label size").selectOption(size); const box = page.getByRole("searchbox");
   await box.fill("2000000000060"); await box.press("Enter"); await expect(page.getByRole("main").getByText("Ballpoint Pen Blue").first()).toBeVisible();
   await box.fill("PH-GLS"); await box.press("Enter"); const make = page.getByRole("button", { name: "Create barcode" }), made = page.locator(".label").filter({ hasText: "20000001" });
-  await expect(make.or(made)).toBeVisible(); if (await make.isVisible()) await make.click(); await expect(made).toBeVisible();
+  await expect(make.or(made).first()).toBeVisible(); if (await make.isVisible()) await make.click(); await expect(made).toBeVisible();
   await page.getByLabel("Labels", { exact: true }).first().fill("3"); await page.getByRole("button", { name: /^Print/ }).click();
   await expect.poll(() => page.evaluate(() => (window as any).out?.n)).toBe(4);
   const css = await page.evaluate(() => (window as any).out.css); expect(css).toContain(`@page{size:${w}mm ${h}mm;margin:0}`);
@@ -73,6 +80,13 @@ test("owner edits a bill, sends it by WhatsApp and cancels it", async ({ page })
   const bill = page.getByRole("region", { name: "Bill" }); await expect(bill.getByText("HB Pencil")).toBeVisible(); await bill.getByLabel(/^Quantity/).fill("3"); await page.keyboard.press("F9"); await page.getByRole("button", { name: "Complete sale" }).click(); await page.getByRole("link", { name: "View bill" }).click();
   await page.getByRole("button", { name: "Cancel bill" }).click(); await page.getByLabel("Reason").fill("Test"); await page.getByRole("dialog").getByRole("button", { name: "Cancel bill" }).click();
   await expect(page.getByRole("main").getByText(/Return MAIN-RET-/)).toBeVisible(); await expect(page.getByRole("button", { name: "Edit bill" })).toBeHidden();
+});
+test("makes a different new barcode for every product in a category", async ({ page }) => {
+  await signIn(page, "owner"); await page.evaluate(() => localStorage.setItem("vj_branch", "b1")); await page.goto("/inventory/labels");
+  await page.getByLabel("Choose by category").selectOption({ label: "School Items" }); await page.getByRole("button", { name: "Add all of these" }).click(); await expect(page.locator(".label")).toHaveCount(5);
+  const codes = () => page.locator(".label svg").evaluateAll((s) => s.map((x) => x.getAttribute("aria-label"))), before = await codes();
+  await page.getByRole("button", { name: "New barcodes for all" }).click(); await page.getByRole("button", { name: /Make new barcodes/ }).click(); await expect(page.getByRole("dialog")).toBeHidden();
+  const after = await codes(); expect(new Set([...before, ...after]).size).toBe(10); expect(after.every((c) => /^2\d{7}$/.test(c!))).toBe(true);
 });
 test("owner switches demo mode on and off; demo bills stay out of the real records", async ({ page }) => {
   await signIn(page, "owner"); await page.evaluate(() => localStorage.setItem("vj_branch", "b1")); await page.goto("/pos");

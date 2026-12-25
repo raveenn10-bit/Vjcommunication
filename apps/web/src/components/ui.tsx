@@ -11,7 +11,7 @@ export const when = (iso: string, lang = "en") => new Date(iso).toLocaleString(l
 
 const KIND = { primary: "bg-brand text-white hover:bg-brand-ink", plain: "border border-field bg-white hover:bg-canvas", quiet: "hover:bg-canvas text-ink", danger: "bg-bad text-white hover:brightness-90" };
 export function Button({ kind = "plain", busy, className, children, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: keyof typeof KIND; busy?: boolean }) {
-  return <button type="button" {...p} disabled={p.disabled || busy} aria-busy={busy} className={cx("inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 font-medium transition-colors duration-150 disabled:opacity-50", KIND[kind], className)}>{busy && <Loader2 className="size-4 animate-spin" aria-hidden />}{children}</button>;
+  return <button type="button" {...p} disabled={p.disabled || busy} aria-busy={busy} className={cx("inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 font-medium m-press disabled:opacity-50", KIND[kind], className)}>{busy && <Loader2 className="size-4 animate-spin" aria-hidden />}{children}</button>;
 }
 export function Field({ label, error, hint, children, className }: { label: string; error?: string; hint?: string; className?: string; children: (p: { id: string; "aria-invalid": boolean; "aria-describedby"?: string }) => ReactNode }) {
   const id = useId(), t = useT(), note = error || hint;
@@ -37,10 +37,10 @@ export function Dialog({ title, onClose, children, wide, foot }: { title: string
     </div>
   </dialog>;
 }
-export const Alert = ({ error, children }: { error?: ApiFail | Error | null; children?: ReactNode }) => { const t = useT(); return error || children ? <div role="alert" className="flex items-start gap-2 rounded-lg bg-bad-soft px-3 py-2.5 text-bad"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden /><div>{children ?? t(error!.message)}</div></div> : null; };
+export const Alert = ({ error, children }: { error?: ApiFail | Error | null; children?: ReactNode }) => { const t = useT(); return error || children ? <div role="alert" className="m-rise flex items-start gap-2 rounded-lg bg-bad-soft px-3 py-2.5 text-bad"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden /><div>{children ?? t(error!.message)}</div></div> : null; };
 const TONE = { good: "bg-good-soft text-good", bad: "bg-bad-soft text-bad", warn: "bg-warn-soft text-warn", plain: "bg-canvas text-mute", brand: "bg-brand-soft text-brand-ink" };
 export const Badge = ({ tone = "plain", children }: { tone?: keyof typeof TONE; children: ReactNode }) => <span className={cx("inline-block whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium", TONE[tone])}>{children}</span>;
-export const Page = ({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) => { useEffect(() => { document.title = `${title} · VJ POS`; }, [title]); return <div className="mx-auto grid w-full max-w-[1400px] grid-cols-[minmax(0,1fr)] gap-4 p-4 lg:p-6"><header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-xl font-semibold">{title}</h1>{actions && <div className="flex flex-wrap gap-2">{actions}</div>}</header>{children}</div>; };
+export const Page = ({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) => { useEffect(() => { document.title = `${title} · VJ POS`; }, [title]); return <div className="m-stack mx-auto grid w-full max-w-[1400px] grid-cols-[minmax(0,1fr)] gap-4 p-4 lg:p-6"><header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-xl font-semibold">{title}</h1>{actions && <div className="flex flex-wrap gap-2">{actions}</div>}</header>{children}</div>; };
 export const Empty = ({ children }: { children: ReactNode }) => <div className="grid justify-items-center gap-2 px-4 py-12 text-center text-mute"><Inbox className="size-7" aria-hidden /><p>{children}</p></div>;
 export const Loading = () => { const t = useT(); return <div role="status" className="grid gap-3 p-4"><span className="sr-only">{t("Loading")}</span>{[90, 75, 82, 60].map((w) => <div key={w} className="h-5 animate-pulse rounded bg-line" style={{ width: `${w}%` }} />)}</div>; };
 export const Failed = ({ error, retry }: { error: Error; retry: () => void }) => { const t = useT(); return <div className="grid justify-items-center gap-3 p-8"><Alert error={error} /><Button onClick={retry}>{t("Try again")}</Button></div>; };
@@ -70,7 +70,7 @@ export const useToast = () => useContext(Toasts);
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [m, setM] = useState(""), timer = useRef(0);
   const show = useCallback((x: string) => { setM(x); clearTimeout(timer.current); timer.current = window.setTimeout(() => setM(""), 3500); }, []);
-  return <Toasts.Provider value={show}>{children}<div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 z-50 grid justify-items-center px-4 lg:bottom-6">{m && <div className="rounded-lg bg-navy px-4 py-3 font-medium text-white shadow-lg">{m}</div>}</div></Toasts.Provider>;
+  return <Toasts.Provider value={show}>{children}<div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 z-50 grid justify-items-center px-4 lg:bottom-6">{m && <div key={m} className="m-rise rounded-lg bg-navy px-4 py-3 font-medium text-white shadow-lg">{m}</div>}</div></Toasts.Provider>;
 }
 /** Branch choice inside a form. It follows the branch in the top bar. */
 export function BranchPick({ value, onValue, perm }: { value: string; onValue: (v: string) => void; perm: Parameters<ReturnType<typeof useSession>["can"]>[0] }) {

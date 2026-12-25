@@ -24,10 +24,11 @@ export const ProductInput = z.object({
   sku: name(40).transform((s) => s.toUpperCase()), nameEn: name(160), nameSi: text(160).default(""), kind: z.enum(["STOCK", "SERVICE"]), categoryId: id.nullable().default(null),
   baseUnit: name(20).default("pcs"), sellingMinor: money, defaultCostMinor: money.nullable().default(null), taxable: z.boolean().default(true),
   active: z.boolean().default(true), minQty: z.number().int().min(0).max(1_000_000).default(0),
-  barcodes: z.array(name(48)).max(10).default([]),
+  barcodes: z.array(name(48)).max(30).default([]),
   units: z.array(z.object({ id: id.optional(), label: name(20), multiplier: z.number().int().min(2).max(100_000), sellingMinor: money })).max(5).default([]),
 });
 export const ProductPatch = ProductInput.omit({ kind: true }).extend({ version });
+export const BarcodesInput = z.object({ productIds: z.array(id).min(1).max(1000), mode: z.enum(["missing", "new"]) });
 export const BranchPriceInput = z.object({ priceMinor: money.nullable() });
 
 export const AdjustmentInput = z.object({ branchId: id, productId: id, kind: z.enum(["OPENING", "ADJUST_IN", "ADJUST_OUT", "DAMAGE"]), quantity: qty, unitCostMinor: money.nullable().default(null), reason: name(200) });

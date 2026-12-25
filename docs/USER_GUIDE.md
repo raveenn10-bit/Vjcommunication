@@ -34,8 +34,8 @@ Change the language at the top right (සිං / EN).
 
 ## Barcode labels
 **Inventory > Barcode labels** prints on 30 x 15 mm and 40 x 20 mm rolls (one label across).
-1. Choose the label size. Scan or search the products and enter how many labels each needs. From a purchase, **Print barcode labels** fills this in for you.
-2. If an item has no barcode, choose **Create barcode**.
+1. Choose a category and **Add all of these**, or scan or search single products. Choose the label size and enter how many labels each needs. From a purchase, **Print barcode labels** fills this in for you.
+2. Each new product gets a unique barcode by itself when you leave the barcode empty. **New barcodes for all** gives every product in the list a new, different one; old codes still scan.
 3. **Print**. In the print window choose the label printer, the same label size, margins **None**, scale **100%**.
 
 The first time, set the same size in the printer's own driver (width 30 height 15, or width 40 height 20, gap labels), then print one label and scan it.
