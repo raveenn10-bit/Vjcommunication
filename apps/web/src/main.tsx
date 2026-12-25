@@ -8,9 +8,11 @@ import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from "
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from "react-router";
 import { Alert, Button, cx, Dialog, Empty, Loading, Text, ToastProvider } from "./components/ui";
-import { ConfirmPassword, PinPad, SetPin, type Person } from "./components/pin";
+import { Curtain } from "./components/auth-scene";
+import { ConfirmPassword, SetPin } from "./components/pin";
 import { api, store, useAction } from "./lib/api";
 import { draft } from "./lib/draft";
+import Login from "./pages/auth";
 import { SessionProvider, useSession } from "./lib/session";
 
 const L = <M extends Record<string, any>>(f: () => Promise<M>, k: keyof M) => lazy(async () => ({ default: (await f())[k] }));
@@ -35,21 +37,6 @@ function Setup({ token }: { token: string }) {
   return <main className="grid min-h-dvh place-content-center p-6"><form className="m-stack grid w-[min(24rem,calc(100vw-48px))] gap-4" onSubmit={(e) => { e.preventDefault(); if (!differ) void s.run(); }}><img src="/logo.png" alt="VJ Communication And Book Shop" className="mx-auto w-48 rounded-xl bg-white p-3" /><h1 className="text-2xl font-semibold">{t("Create the owner account")}</h1><p className="text-mute">{t("Choose your own username and password. This link works only once.")}</p><Alert error={s.error} />
     <Text autoFocus required label={t("Name")} value={f.displayName} onValue={(displayName) => setF({ ...f, displayName })} error={s.fields.displayName} /><Text required autoComplete="username" autoCapitalize="none" spellCheck={false} label={t("Username")} value={f.login} onValue={(login) => setF({ ...f, login })} error={s.fields.login} /><Text required type="password" autoComplete="new-password" label={t("Password")} hint="Use at least 10 characters" value={f.password} onValue={(password) => setF({ ...f, password })} error={s.fields.password} /><Text required type="password" autoComplete="new-password" label={t("Password again")} value={f.again} onValue={(again) => setF({ ...f, again })} error={differ ? "The passwords are not the same" : undefined} />
     <Button kind="primary" type="submit" busy={s.busy} disabled={differ} className="min-h-12">{t("Create account")}</Button></form></main>;
-}
-function Login() {
-  const [people, setPeople] = useState<Person[] | null>(null), [byPassword, setByPassword] = useState(false);
-  useEffect(() => { api<Person[]>("GET", "/auth/device").then((x) => setPeople(x.data), () => setPeople([])); }, []);
-  if (!people) return <Loading />;
-  if (people.length && !byPassword) return <main className="grid min-h-dvh place-content-center justify-items-center gap-6 bg-canvas p-6"><img src="/logo.png" alt="VJ Communication And Book Shop" className="m-rise w-32 rounded-xl bg-white p-2" /><PinPad people={people} onPassword={() => setByPassword(true)} /></main>;
-  return <PasswordLogin back={people.length ? () => setByPassword(false) : undefined} />;
-}
-function PasswordLogin({ back }: { back?: () => void }) {
-  const { t, lang, setLang, refresh } = useSession(), [login, setLogin] = useState(""), [pw, setPw] = useState(""), [help, setHelp] = useState(false);
-  const s = useAction(async () => { await api("POST", "/auth/login", { login, password: pw }); await refresh(); });
-  useEffect(() => { document.title = "VJ POS"; }, []);
-  return <main className="grid min-h-dvh lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]"><div className="hidden content-center justify-items-center gap-10 border-r border-line bg-white p-10 lg:grid"><img src="/logo.png" alt="VJ Communication And Book Shop" className="m-rise w-full max-w-md" /><p className="max-w-sm text-center text-xl font-semibold leading-snug text-navy">{t("Billing, stock and daily sales for every branch.")}</p></div>
-    <div className="grid place-content-center p-6"><form className="m-stack grid w-[min(22rem,calc(100vw-48px))] gap-4" onSubmit={(e) => { e.preventDefault(); void s.run(); }}><img src="/logo.png" alt="VJ Communication And Book Shop" className="mx-auto w-48 rounded-xl bg-white p-3 lg:hidden" /><h1 className="text-2xl font-semibold">{t("Sign in")}</h1><Alert error={s.error} /><Text autoFocus required autoComplete="username" autoCapitalize="none" spellCheck={false} label={t("Username")} value={login} onValue={setLogin} /><Text required type="password" autoComplete="current-password" label={t("Password")} value={pw} onValue={setPw} /><Button kind="primary" type="submit" busy={s.busy} className="min-h-12">{t("Sign in")}</Button>{back && <Button onClick={back}>{t("Use a PIN")}</Button>}
-      <div className="flex justify-between"><button type="button" aria-expanded={help} className="min-h-11 text-brand-ink hover:underline" onClick={() => setHelp(!help)}>{t("Forgot your password?")}</button><button type="button" lang={lang === "en" ? "si" : "en"} className="min-h-11 text-brand-ink hover:underline" onClick={() => setLang(lang === "en" ? "si" : "en")}>{lang === "en" ? "සිංහල" : "English"}</button></div>{help && <p role="status" className="text-mute">{t("Ask the shop owner to set a new password for you on the Staff page.")}</p>}</form></div></main>;
 }
 /** Owner's switch between the real shop and the demo. The page reloads, so nothing from one side stays on screen in the other. */
 function DemoSwitch() {
@@ -84,7 +71,7 @@ class Oops extends Component<{ children: ReactNode }, { bad: boolean }> {
   static getDerivedStateFromError() { return { bad: true }; }
   render() { return this.state.bad ? <div className="grid justify-items-center gap-3 p-10"><p>This page could not be shown. / මේ පිටුව පෙන්වන්න බැරි වුණා.</p><Button onClick={() => location.reload()}>Reload</Button></div> : this.props.children; }
 }
-const Root = () => { const { me } = useSession(); return me === undefined ? <Loading /> : me ? <Shell /> : location.pathname === "/setup" && location.hash.length > 20 ? <Setup token={location.hash.slice(1)} /> : <Login />; };
+const Root = () => { const { me } = useSession(); return me === undefined ? <div role="status" className="h-dvh bg-canvas" /> : me ? <><Shell /><Curtain /></> : location.pathname === "/setup" && location.hash.length > 20 ? <Setup token={location.hash.slice(1)} /> : <Login />; };
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 10_000, retry: (n, e: any) => n < 2 && (e.status === 0 || e.status >= 500) } } });
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={qc}><SessionProvider><ToastProvider><BrowserRouter><Root /></BrowserRouter></ToastProvider></SessionProvider></QueryClientProvider>);
 if ("serviceWorker" in navigator && import.meta.env.PROD) void navigator.serviceWorker.register("/sw.js");

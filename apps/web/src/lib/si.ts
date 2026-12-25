@@ -677,4 +677,7 @@ export const si: Record<string, string> = {
   "Continue": "දිගටම යන්න",
   "This protects backups, staff accounts and permissions, even when the screen is unlocked.": "Screen එක ඇරලා තිබුණත් backup, සේවක ගිණුම් සහ අවසර ආරක්ෂා වෙන්නේ මේකෙන්.",
   "Type at least 3 letters or numbers": "අඩුම තරමින් අකුරු හෝ ඉලක්කම් 3ක් දාන්න",
+  "Welcome back": "ආයුබෝවන්",
+  "Show characters": "අකුරු පෙන්වන්න",
+  "Hide characters": "අකුරු හංගන්න",
 };
