@@ -24,10 +24,15 @@ async function sessionView(c: Ctx, id: string) {
 export const money = new Hono<AppEnv>()
   .get("/customers", async (c) => {
     canSeeCustomers(c);
-    const { limit, cursor } = page(c), q = (c.req.query("q") ?? "").trim(), digits = normalizePhone(q), owing = c.req.query("owing") === "1";
+    // A cashier can find a customer but cannot page through everyone's phone numbers.
+    const full = canAny(c.var.user, "credit.collect") || canAny(c.var.user, "sales.read"), typed = (c.req.query("q") ?? "").trim();
+    if (!full && typed.length < 3) return c.json({ data: [], meta: { nextCursor: null, typeMore: true } });
+    const { limit, cursor } = full ? page(c) : { limit: 10, cursor: "" }, q = typed, digits = normalizePhone(q), owing = c.req.query("owing") === "1";
     const { results } = await c.env.DB.prepare(`SELECT c.id, c.name, c.phone_normalized AS phone, c.address, c.credit_limit_minor AS creditLimitMinor, c.active, COALESCE(b.balance_minor,0) AS balanceMinor FROM customers c LEFT JOIN customer_credit_balances b ON b.customer_id=c.id
       WHERE c.business_id=? AND (?='' OR c.name LIKE ? ESCAPE '\\' OR (?<>'' AND c.phone_normalized LIKE ? ESCAPE '\\')) AND (NOT ? OR b.balance_minor>0) AND c.name||'|'||c.id > ? ORDER BY c.name||'|'||c.id LIMIT ?`).bind(c.var.user.businessId, q, like(q), digits, like(digits), +owing, cursor, limit + 1).all<Row>();
-    return c.json(paged(results, limit, (r) => `${r.name}|${r.id}`));
+    const out = paged(results, limit, (r) => `${r.name}|${r.id}`);
+    if (!full) out.meta.nextCursor = null;
+    return c.json(out);
   })
   .post("/customers", async (c) => {
     const u = needAny(c, "customers.manage"), i = await body(c, CustomerInput), id = uid();

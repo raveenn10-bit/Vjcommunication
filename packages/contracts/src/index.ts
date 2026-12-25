@@ -17,6 +17,7 @@ export const LoginInput = z.object({ login: name(60), password: z.string().min(1
 export const newPassword = z.string().min(10, "Use at least 10 characters").max(200);
 const pin = z.string().regex(/^\d{4}$/, "Enter 4 digits");
 export const PinInput = z.object({ pin: pin.refine((p) => !/^(\d)\1{3}$/.test(p) && !["1234", "4321", "0123"].includes(p), "This PIN is too easy to guess"), password: z.string().max(200).default("") });
+export const ConfirmInput = z.object({ password: z.string().min(1).max(200) });
 export const PinLoginInput = z.object({ userId: id, pin });
 export const PasswordInput = z.object({ currentPassword: z.string().min(1).max(200), newPassword });
 

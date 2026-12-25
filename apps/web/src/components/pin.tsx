@@ -1,6 +1,6 @@
 import { Delete, Lock, LockOpen } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiFail, useAction } from "../lib/api";
+import { api, ApiFail, confirmer, useAction } from "../lib/api";
 import { useSession } from "../lib/session";
 import { Alert, Button, cx, Dialog, Text, useToast } from "./ui";
 
@@ -40,4 +40,11 @@ export function SetPin({ onClose, needPassword }: { onClose: () => void; needPas
   const s = useAction(async () => { await api("POST", "/auth/pin", { pin: a, password: pw }); await refresh(); toast(t("PIN set. Next time, enter only these 4 digits.")); onClose(); });
   return <Dialog title={t("Set a 4-digit PIN")} onClose={onClose} foot={<><Button onClick={onClose}>{t("Not now")}</Button><Button kind="primary" type="submit" form="pin" busy={s.busy} disabled={a.length !== 4 || a !== b || (needPassword && !pw)}>{t("Save PIN")}</Button></>}><form id="pin" className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void s.run(); }}><p>{t("On this device you can then open the system with only 4 digits. Other devices still ask for the password.")}</p><Alert error={s.error} />
     {needPassword && <Text autoFocus type="password" autoComplete="current-password" label={t("Your password")} value={pw} onValue={setPw} error={s.fields.password} />}<Text autoFocus={!needPassword} type="password" inputMode="numeric" autoComplete="off" label={t("New PIN")} value={a} onValue={(v) => setA(four(v))} error={s.fields.pin} className="num text-center !text-2xl tracking-[0.5em]" /><Text type="password" inputMode="numeric" autoComplete="off" label={t("PIN again")} value={b} onValue={(v) => setB(four(v))} error={differ ? "The PINs are not the same" : undefined} className="num text-center !text-2xl tracking-[0.5em]" /></form></Dialog>;
+}
+/** Asks for the password before backups, staff and role changes, then the interrupted action carries on. */
+export function ConfirmPassword() {
+  const { t } = useSession(), [done, setDone] = useState<((ok: boolean) => void) | null>(null), [pw, setPw] = useState("");
+  useEffect(() => { confirmer.ask = () => new Promise<boolean>((r) => { setPw(""); setDone(() => r); }); return () => { confirmer.ask = null; }; }, []);
+  const end = (ok: boolean) => { done?.(ok); setDone(null); setPw(""); }, s = useAction(async () => { await api("POST", "/auth/confirm", { password: pw }); end(true); });
+  return done && <Dialog title={t("Enter your password to continue")} onClose={() => end(false)} foot={<><Button onClick={() => end(false)}>{t("Back")}</Button><Button kind="primary" type="submit" form="confirm" busy={s.busy} disabled={!pw}>{t("Continue")}</Button></>}><form id="confirm" className="grid gap-4" onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); void s.run(); }}><p>{t("This protects backups, staff accounts and permissions, even when the screen is unlocked.")}</p><Alert error={s.error} /><Text autoFocus type="password" autoComplete="current-password" label={t("Your password")} value={pw} onValue={setPw} error={s.fields.password} /></form></Dialog>;
 }

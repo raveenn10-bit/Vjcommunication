@@ -98,6 +98,14 @@ test("a cashier sets a PIN, locks, and opens again with 4 digits", async ({ page
   else for (const d of "2580") await page.getByRole("button", { name: d, exact: true }).click();
   await expect(page.getByRole("searchbox")).toBeVisible(); await page.reload(); await expect(page.getByRole("searchbox")).toBeVisible();
 });
+test("an owner who came in with a PIN must give the password for a backup", async ({ page }) => {
+  await page.goto("/"); await page.getByLabel("Username").fill("owner"); await page.getByLabel("Password").fill(PW); await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByLabel("New PIN").fill("2580"); await page.getByLabel("PIN again").fill("2580"); await page.getByRole("button", { name: "Save PIN" }).click(); await expect(page.getByRole("dialog")).toBeHidden();
+  await page.getByRole("button", { name: "Lock", exact: true }).click(); await expect(page.getByText("Enter your 4-digit PIN")).toBeVisible(); await page.keyboard.type("2580"); await expect(page.locator("#main")).toBeVisible();
+  await page.goto("/settings/backups"); await page.getByRole("button", { name: "Create backup" }).click();
+  const d = page.getByRole("dialog"); await d.getByLabel("Your password").fill(PW); await d.getByRole("button", { name: "Continue" }).click(); await expect(d).toBeHidden();
+  const file = page.waitForEvent("download"); await page.getByRole("button", { name: "Download" }).first().click(); expect((await file).suggestedFilename()).toMatch(/^vj-backup-/);
+});
 test("owner switches demo mode on and off; demo bills stay out of the real records", async ({ page }) => {
   await signIn(page, "owner"); await page.evaluate(() => localStorage.setItem("vj_branch", "b1")); await page.goto("/pos");
   const bills = async () => page.evaluate(async () => { const r = await fetch("/api/v1/sales?limit=100&q=MAIN"); return ((await r.json()) as any).data[0].invoiceNo as string; }), before = await bills();

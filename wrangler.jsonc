@@ -10,7 +10,10 @@
     { "binding": "DEMO_DB", "database_name": "vj-pos-demo", "database_id": "19db9773-64d7-4acb-9b81-99743f5e505c", "migrations_dir": "packages/db/migrations" }],
   // No R2 yet: logos and the newest backup are kept in D1. To use R2, enable it, create a bucket and add an ASSETS_BUCKET binding.
   "vars": { "ENVIRONMENT": "production", "ALLOWED_ORIGINS": "https://vjcommunication.vjcommunication.workers.dev" },
-  "observability": { "enabled": true },
+  "observability": { "enabled": true, "redact_query_string": true },
+  // Old versions must not stay reachable at their own addresses with the live database behind them.
+  "workers_dev": true,
+  "preview_urls": false,
   // Public demo with invented data and its own database. It never touches the shop's records.
   "env": {
     "demo": {

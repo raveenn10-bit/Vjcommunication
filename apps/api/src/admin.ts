@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { BranchInput, BusinessInput, RoleInput, RolesInput, StaffInput, StaffPatch, TemplateInput } from "@vj/contracts";
 import { PERMISSIONS } from "@vj/domain";
 import { ApiError, audit, body, dbError, getFile, needBusiness, now, page, paged, putFile, removeOrHide, run, sha256, uid, type Actor, type AppEnv, type Ctx, type Row } from "./lib";
-import { hashPassword } from "./auth";
+import { hashPassword, needFresh } from "./auth";
 
 const owners = "(SELECT COUNT(*) FROM users u JOIN user_business_roles x ON x.user_id=u.id JOIN roles r ON r.id=x.role_id WHERE u.business_id=? AND u.active=1 AND r.name='Owner' AND r.reserved=1)";
 /** Last statement of a batch: when no active owner is left it inserts invalid JSON, the CHECK fails, and the whole batch rolls back. */
@@ -53,12 +53,12 @@ export const admin = new Hono<AppEnv>()
       (SELECT MAX(last_seen) FROM sessions s WHERE s.user_id=u.id) AS lastSeen FROM users u LEFT JOIN user_business_roles x ON x.user_id=u.id WHERE u.business_id=? ORDER BY u.display_name`).bind(u.businessId).all<Row>();
     return c.json({ data: results.map((r) => ({ ...r, active: !!r.active, branches: JSON.parse(r.branches) })) });
   })
-  .post("/staff", async (c) => {
+  .post("/staff", needFresh, async (c) => {
     const u = needBusiness(c, "staff.manage"), i = await body(c, StaffInput), id = uid();
     await run(c, [c.env.DB.prepare("INSERT INTO users (id,business_id,normalized_login,password_hash,display_name,created_at) VALUES (?,?,?,?,?,?)").bind(id, u.businessId, i.login, await hashPassword(i.password), i.displayName, now()), audit(c, "staff.create", "user", id, { login: i.login })]);
     return c.json({ data: { id } }, 201);
   })
-  .patch("/staff/:id", async (c) => {
+  .patch("/staff/:id", needFresh, async (c) => {
     needBusiness(c, "staff.manage");
     const i = await body(c, StaffPatch), t = await target(c, c.req.param("id")), db = c.env.DB, s: D1PreparedStatement[] = [];
     if (i.displayName) s.push(db.prepare("UPDATE users SET display_name=? WHERE id=?").bind(i.displayName, t.id));
@@ -68,7 +68,7 @@ export const admin = new Hono<AppEnv>()
     await ownerSafe(c, [...s, audit(c, "staff.update", "user", t.id, { displayName: i.displayName, active: i.active, passwordReset: !!i.password })]);
     return c.json({ data: { id: t.id } });
   })
-  .put("/staff/:id/roles", async (c) => {
+  .put("/staff/:id/roles", needFresh, async (c) => {
     const u = needBusiness(c, "staff.manage"), i = await body(c, RolesInput), t = await target(c, c.req.param("id")), db = c.env.DB;
     if (i.businessRoleId && !u.isOwner) throw new ApiError(403, "FORBIDDEN", "Only an owner can give access to all branches");
     if (new Set(i.branches.map((b) => b.branchId)).size !== i.branches.length) throw new ApiError(422, "VALIDATION", "Choose each branch once");
@@ -82,7 +82,7 @@ export const admin = new Hono<AppEnv>()
     ]);
     return c.json({ data: { id: t.id } });
   })
-  .delete("/staff/:id", async (c) => {
+  .delete("/staff/:id", needFresh, async (c) => {
     const u = needBusiness(c, "staff.manage"), t = await target(c, c.req.param("id")), db = c.env.DB;
     if (t.id === u.id) throw new ApiError(409, "OWN_ACCOUNT", "You cannot delete your own account");
     // Activity rows keep only the ID, so check them too: a person with any history is switched off, not erased.
@@ -102,13 +102,13 @@ export const admin = new Hono<AppEnv>()
     const u = needBusiness(c, "staff.manage"), { results } = await c.env.DB.prepare("SELECT id, name, reserved, max_discount_bp AS maxDiscountBp, (SELECT json_group_array(permission_code) FROM role_permissions p WHERE p.role_id=r.id) AS permissions FROM roles r WHERE business_id=? ORDER BY reserved DESC, name").bind(u.businessId).all<Row>();
     return c.json({ data: results.map((r) => ({ ...r, reserved: !!r.reserved, permissions: JSON.parse(r.permissions) })) });
   })
-  .post("/roles", async (c) => {
+  .post("/roles", needFresh, async (c) => {
     const u = needBusiness(c, "staff.manage"), i = await body(c, RoleInput), id = uid(), db = c.env.DB;
     if (!holdsAll(u, i.permissions)) throw new ApiError(403, "FORBIDDEN", "You cannot give permissions that you do not have");
     await run(c, [db.prepare("INSERT INTO roles (id,business_id,name,max_discount_bp) VALUES (?,?,?,?)").bind(id, u.businessId, i.name, i.maxDiscountBp), db.prepare("INSERT INTO role_permissions (role_id,permission_code) SELECT ?, value FROM json_each(?)").bind(id, JSON.stringify([...new Set(i.permissions)])), audit(c, "role.create", "role", id, i)]);
     return c.json({ data: { id } }, 201);
   })
-  .patch("/roles/:id", async (c) => {
+  .patch("/roles/:id", needFresh, async (c) => {
     const u = needBusiness(c, "staff.manage"), i = await body(c, RoleInput), id = c.req.param("id"), db = c.env.DB;
     const old = await db.prepare("SELECT reserved, (SELECT json_group_array(permission_code) FROM role_permissions WHERE role_id=roles.id) AS p FROM roles WHERE id=? AND business_id=?").bind(id, u.businessId).first<Row>();
     if (!old) throw new ApiError(404, "NOT_FOUND", "Role not found");
@@ -118,7 +118,7 @@ export const admin = new Hono<AppEnv>()
     return c.json({ data: { id } });
   })
 
-  .delete("/roles/:id", async (c) => {
+  .delete("/roles/:id", needFresh, async (c) => {
     const u = needBusiness(c, "staff.manage"), id = c.req.param("id"), db = c.env.DB;
     if (await db.prepare("SELECT 1 AS x FROM roles WHERE id=? AND business_id=? AND reserved=1").bind(id, u.businessId).first()) throw new ApiError(409, "RESERVED_ROLE", "The Owner role cannot be changed");
     return c.json({ data: { result: await removeOrHide(c, "role", id, [db.prepare("DELETE FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE id=? AND business_id=?)").bind(id, u.businessId), db.prepare("DELETE FROM roles WHERE id=? AND business_id=?").bind(id, u.businessId)], null) } });
@@ -174,7 +174,7 @@ export const admin = new Hono<AppEnv>()
     return c.json(paged(results.map(({ detail_json, ...r }) => ({ ...r, detail: JSON.parse(detail_json) }) as Row), limit, (r) => r.createdAt + r.id));
   })
   .get("/backups", async (c) => { const u = needBusiness(c, "backup.export"); return c.json({ data: (await c.env.DB.prepare("SELECT id, checksum, byte_size AS bytes, row_counts_json AS counts, created_at AS createdAt FROM backup_records WHERE business_id=? ORDER BY created_at DESC LIMIT 30").bind(u.businessId).all<Row>()).results.map((r) => ({ ...r, counts: JSON.parse(r.counts) })) }); })
-  .post("/backups/export", async (c) => {
+  .post("/backups/export", needFresh, async (c) => {
     const u = needBusiness(c, "backup.export"), db = c.env.DB, id = uid(), t = now();
     // One batch is one transaction, so every table is read at the same moment. Password hashes and sessions are left out.
     const res = await db.batch<Row>([...TABLES.map((x) => db.prepare(`SELECT * FROM ${x}`)), db.prepare("SELECT id, business_id, normalized_login, display_name, active, created_at FROM users")]);
@@ -186,7 +186,7 @@ export const admin = new Hono<AppEnv>()
     await run(c, [db.prepare("INSERT INTO backup_records (id,business_id,r2_key,checksum,row_counts_json,byte_size,created_by,created_at) VALUES (?,?,?,?,?,?,?,?)").bind(id, u.businessId, key, sum, JSON.stringify(counts), bytes.length, u.id, t), audit(c, "backup.export", "backup", id, { checksum: sum })]);
     return c.json({ data: { id, checksum: sum, counts } }, 201);
   })
-  .get("/backups/:id", async (c) => {
+  .get("/backups/:id", needFresh, async (c) => {
     const u = needBusiness(c, "backup.export"), r = await c.env.DB.prepare("SELECT r2_key, created_at FROM backup_records WHERE id=? AND business_id=?").bind(c.req.param("id"), u.businessId).first<Row>(), o = r && (await getFile(c.env, r.r2_key));
     if (!o) throw new ApiError(404, "NOT_FOUND", "Backup not found");
     await run(c, [audit(c, "backup.download", "backup", c.req.param("id"))]);

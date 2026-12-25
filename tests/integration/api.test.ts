@@ -333,6 +333,32 @@ describe("security", () => {
     const again = await S.login("pin-user"), c2 = again.headers.get("set-cookie")!.split(";")[0]!; await S.client(`${c2}; ${device}`)("POST", "/auth/pin", { pin: "2580" }); expect((await go("2580")).status).toBe(200);
     await owner("PATCH", `/staff/${id}`, { password: "another-password" }); expect((await go("2580")).error.code).toBe("PIN_OFF");
   });
+  it("backups, staff and roles need a recent password, and guessing it is limited", async () => {
+    const s = await S.login("manager"), tok = s.headers.get("set-cookie")!.split(";")[0]!, o = await S.login("owner"), oc = o.headers.get("set-cookie")!.split(";")[0]!;
+    const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(oc.split("=")[1]!)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    expect((await o.call("POST", "/backups/export", {})).status).toBe(201);
+    await S.db.prepare("UPDATE sessions SET via='pin' WHERE token_hash=?").bind(hash).run();
+    for (const [m, p, b] of [["POST", "/backups/export", {}], ["GET", "/backups/x", undefined], ["POST", "/staff", { login: "zed", displayName: "Z", password: PW }], ["PATCH", "/staff/cashier", { active: false }], ["PATCH", "/roles/rC", { name: "Cashier", permissions: [], maxDiscountBp: 0 }]] as const) expect((await o.call(m, p, b)).error.code, p).toBe("NEED_PASSWORD");
+    expect((await o.call("GET", "/dashboard")).status).toBe(200);
+    expect((await o.call("POST", "/auth/confirm", { password: "wrong" })).status).toBe(422);
+    const ok = await o.call("POST", "/auth/confirm", { password: PW }), nc = ok.headers.get("set-cookie")!.split(";")[0]!; expect(ok.status).toBe(200);
+    expect((await o.call("GET", "/auth/me")).status).toBe(401); // the older token is dead
+    expect((await S.client(nc)("POST", "/backups/export", {})).status).toBe(201);
+    const m = S.client(tok); for (let k = 0; k < 5; k++) expect((await m("POST", "/auth/confirm", { password: "wrong" })).status).toBe(422);
+    expect((await m("POST", "/auth/confirm", { password: PW })).status).toBe(429); await S.db.prepare("DELETE FROM login_attempts").run();
+  });
+  it("ends idle sessions and does not let a cashier list every customer", async () => {
+    await owner("POST", "/customers", { name: "Findme Silva", phone: "0711112222" });
+    expect((await cashier("GET", "/customers")).data).toEqual([]); expect((await cashier("GET", "/customers?q=a")).data).toEqual([]);
+    const f = await cashier("GET", "/customers?q=Findme"); expect(f.data).toHaveLength(1); expect(f.meta.nextCursor).toBeNull(); expect((await manager("GET", "/customers")).data.length).toBeGreaterThan(0);
+    const s = await S.login("cashier"), hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s.headers.get("set-cookie")!.split(";")[0]!.split("=")[1]!)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    expect((await s.call("GET", "/auth/me")).status).toBe(200);
+    await S.db.prepare("UPDATE sessions SET last_seen=? WHERE token_hash=?").bind(new Date(Date.now() - 5 * 3600_000).toISOString(), hash).run(); expect((await s.call("GET", "/auth/me")).status).toBe(401);
+  });
+  it("PIN hashes depend on a secret that is not in the database", async () => {
+    const s = await S.login("cashier"), sess = s.headers.get("set-cookie")!.split(";")[0]!, dev = (await S.client(sess)("POST", "/auth/pin", { pin: "2580" })).headers.get("set-cookie")!.split(";")[0]!, go = () => S.client(dev)("POST", "/auth/pin-login", { userId: "cashier", pin: "2580" });
+    expect((await go()).status).toBe(200); S.env.PIN_PEPPER = "other"; expect((await go()).error.code).toBe("BAD_PIN"); S.env.PIN_PEPPER = "test-pepper"; expect((await go()).status).toBe(200);
+  });
   it("a setup link makes one owner, once", async () => {
     const T = "t".repeat(40), hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(T)))].map((x) => x.toString(16).padStart(2, "0")).join("");
     await S.db.batch([S.db.prepare("INSERT INTO roles (id,business_id,name,reserved) VALUES ('rNew','biz','Fresh owner',1)"), S.db.prepare("INSERT INTO setup_tokens (token_hash,business_id,role_id,expires_at) VALUES (?,'biz','rNew','2999-01-01')").bind(hash)]);

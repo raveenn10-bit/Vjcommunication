@@ -3,7 +3,7 @@ import { si } from "../../apps/web/src/lib/si";
 import { keys } from "../../scripts/i18n-keys.mjs";
 import { code128, ean13, fitBarcode, isEan13 } from "../../apps/web/src/lib/barcode";
 
-const INTERNAL = new Set(["LLLLLL", "ADJUST_IN", "deriveBits", "Idempotency-Key header is required"]);
+const INTERNAL = new Set(["sign", "LLLLLL", "ADJUST_IN", "deriveBits", "Idempotency-Key header is required"]);
 it("every text on screen has Sinhala", () => { expect(keys().filter((k) => !INTERNAL.has(k) && !si[k])).toEqual([]); });
 it("encodes a Code 128 barcode", () => {
   // Start B, data, checksum, stop: 11 modules each, 13 for stop.

@@ -14,8 +14,8 @@ app.use("*", async (c, next) => {
   c.set("requestId", c.req.header("cf-ray") ?? uid());
   await next();
   c.header("Cache-Control", "no-store"); c.header("X-Request-Id", c.var.requestId); c.header("X-Content-Type-Options", "nosniff");
-  c.header("X-Frame-Options", "DENY"); c.header("Referrer-Policy", "same-origin"); c.header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
-  if (c.env.ENVIRONMENT !== "local") c.header("Strict-Transport-Security", "max-age=31536000");
+  c.header("X-Frame-Options", "DENY"); c.header("Referrer-Policy", "no-referrer"); c.header("X-Robots-Tag", "noindex, nofollow"); c.header("Cross-Origin-Resource-Policy", "same-origin"); c.header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+  if (c.env.ENVIRONMENT !== "local") c.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
 });
 app.use("*", bodyLimit({ maxSize: 2_000_000, onError: () => { throw new ApiError(422, "BODY_TOO_LARGE", "The request is too large"); } }));
 // CSRF: a changing request needs an allowed Origin and a header that a cross-site form cannot send.

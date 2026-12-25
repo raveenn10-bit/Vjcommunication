@@ -672,4 +672,9 @@ export const si: Record<string, string> = {
   "A PIN is on. Tap the lock at the top to lock the screen.": "PIN එකක් දාලා තියෙනවා. Screen එක lock කරන්න උඩ තියෙන lock එක ඔබන්න.",
   "Change PIN": "PIN එක මාරු කරන්න",
   "Remove PIN": "PIN එක අයින් කරන්න",
+  "The password is not correct": "මුරපදය වැරදියි",
+  "Enter your password to continue": "දිගටම යන්න මුරපදය දාන්න",
+  "Continue": "දිගටම යන්න",
+  "This protects backups, staff accounts and permissions, even when the screen is unlocked.": "Screen එක ඇරලා තිබුණත් backup, සේවක ගිණුම් සහ අවසර ආරක්ෂා වෙන්නේ මේකෙන්.",
+  "Type at least 3 letters or numbers": "අඩුම තරමින් අකුරු හෝ ඉලක්කම් 3ක් දාන්න",
 };

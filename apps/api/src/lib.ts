@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import type { z } from "zod";
 import type { Permission } from "@vj/domain";
 
-export interface Bindings { DB: D1Database; DEMO_DB?: D1Database; DEMO_MODE?: boolean; ASSETS_BUCKET?: R2Bucket; ENVIRONMENT: string; ALLOWED_ORIGINS: string }
+export interface Bindings { DB: D1Database; DEMO_DB?: D1Database; DEMO_MODE?: boolean; PIN_PEPPER?: string; ASSETS_BUCKET?: R2Bucket; ENVIRONMENT: string; ALLOWED_ORIGINS: string }
 export interface BranchAccess { id: string; code: string; name: string; active: boolean; perms: Set<string>; maxDiscountBp: number; roleName: string }
 export interface Actor { id: string; businessId: string; login: string; displayName: string; tokenHash: string; businessPerms: Set<string>; isOwner: boolean; roleName: string | null; branches: Map<string, BranchAccess> }
 export type AppEnv = { Bindings: Bindings; Variables: { user: Actor; requestId: string } };

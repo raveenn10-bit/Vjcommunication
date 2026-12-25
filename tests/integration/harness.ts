@@ -22,7 +22,7 @@ export async function setup() {
   for (const [id, br, role] of [["manager", "b1", "rM"], ["cashier", "b1", "rC"], ["cashier2", "b2", "rC"]] as const)
     extra.push(insert("users", { id, business_id: "biz", normalized_login: id, password_hash: hash, display_name: id, created_at: t }), insert("user_branch_roles", { business_id: "biz", user_id: id, branch_id: br, role_id: role }));
   await exec([...b.sql, ...extra].map((s) => s.replace(/;$/, "")));
-  const env = { DB: db, ASSETS_BUCKET: mf.env.ASSETS_BUCKET, ENVIRONMENT: "local", ALLOWED_ORIGINS: ORIGIN } as any;
+  const env = { DB: db, ASSETS_BUCKET: mf.env.ASSETS_BUCKET, ENVIRONMENT: "local", PIN_PEPPER: "test-pepper", ALLOWED_ORIGINS: ORIGIN } as any;
   const client = (cookie: string) => async (method: string, path: string, data?: unknown, headers: Record<string, string> = {}) => {
     const raw = data instanceof Uint8Array;
     const r = await app.request(`/api/v1${path}`, { method, headers: { Cookie: cookie, Origin: ORIGIN, "X-VJ-Client": "1", ...(method === "POST" ? { "Idempotency-Key": crypto.randomUUID() } : {}), ...headers }, body: data === undefined ? undefined : raw ? (data as any) : JSON.stringify(data) }, pickDatabase(new Request(`${ORIGIN}/api/v1${path}`, { headers: { Cookie: cookie } }), env));
