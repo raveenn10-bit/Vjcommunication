@@ -15,5 +15,6 @@ it("fits EAN-13 and shop barcodes on both labels and refuses codes that would be
   expect([isEan13("4006381333931"), isEan13("4006381333930")]).toEqual([true, false]);
   expect([...ean13("4006381333931")].reduce((s, x) => s + Number(x), 0)).toBe(95);
   for (const w of [30, 40]) for (const c of ["4006381333931", "20000001"]) expect(fitBarcode(c, w), `${c} ${w}`).not.toBeNull();
+  expect([fitBarcode("20000001", 40)?.unit, fitBarcode("20000001", 30)?.unit, fitBarcode("4006381333931", 40)?.unit]).toEqual([0.375, 0.25, 0.25]);
   expect([fitBarcode("ABC-1234567890", 30), fitBarcode("ABC-1234567890", 40)]).toEqual([null, null]);
 });

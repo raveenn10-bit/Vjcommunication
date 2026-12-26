@@ -63,7 +63,7 @@ for (const [size, w, h] of [["30x15", 30, 15], ["40x20", 40, 20]] as const) test
   await page.addInitScript(() => { window.print = () => { const r = document.getElementById("print-root")!; (window as any).out = { html: r.innerHTML, css: [...document.querySelectorAll("style")].map((s) => s.textContent).join(""), n: r.querySelectorAll(".label").length }; }; });
   await signIn(page, "owner"); await page.evaluate(() => localStorage.setItem("vj_branch", "b1")); await page.goto("/inventory/labels");
   await page.getByLabel("Label size").selectOption(size); const box = page.getByRole("searchbox");
-  await box.fill("2000000000060"); await box.press("Enter"); await expect(page.getByRole("main").getByText("Ballpoint Pen Blue").first()).toBeVisible();
+  await box.fill("2000000000060"); await box.press("Enter"); await expect(page.locator(".label").filter({ hasText: "Ballpoint Pen Blue" })).toBeVisible(); await expect(box).toHaveValue("");
   await box.fill("PH-GLS"); await box.press("Enter"); const make = page.getByRole("button", { name: "Create barcode" }), made = page.locator(".label").filter({ hasText: "20000001" });
   await expect(make.or(made).first()).toBeVisible(); if (await make.isVisible()) await make.click(); await expect(made).toBeVisible();
   await page.getByLabel("Labels", { exact: true }).first().fill("3"); await page.getByRole("button", { name: /^Print/ }).click();

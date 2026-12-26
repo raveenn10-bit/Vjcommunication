@@ -6,9 +6,9 @@ import { useLocation } from "react-router";
 import { LabelPrinter } from "../components/printers";
 import { printNode } from "../components/receipt";
 import { Alert, Badge, Button, Check, Dialog, Empty, Loading, Page, Pick, Text, useGet, useToast } from "../components/ui";
-import { fitBarcode, LABELS, MODULE, type LabelSize } from "../lib/barcode";
+import { fitBarcode, LABELS, type LabelSize } from "../lib/barcode";
 import { api, get, qs, store, useAction } from "../lib/api";
-import { labelSheet, type Look } from "../lib/label-image";
+import { fitText, HEAVY, labelSheet, TEXT, type Look } from "../lib/label-image";
 import { printDirect } from "../lib/printers";
 import { useMe, useSession } from "../lib/session";
 import type { Product } from "./pos";
@@ -21,17 +21,18 @@ const TRIM = 0.015;
  * round element positions to pixels, and that would move bars between dots and make them too thin to scan.
  */
 function Label({ p, code, look, shop }: { p: Product; code: string | undefined; look: Look; shop: string }) {
-  const { w, h } = LABELS[look.size], big = w === 40, fit = code ? fitBarcode(code, w) : null;
+  const { w, h } = LABELS[look.size], at = TEXT[look.size], fit = code ? fitBarcode(code, w) : null;
   if (!code || !fit) return null;
-  const line = (size: number, weight = 400) => ({ fontSize: `${size}mm`, lineHeight: 1.15, fontWeight: weight, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }) as const;
-  const px = w === 40 ? 160 : 120, wide = (px * 25.4) / 96;
+  const line = (size: number) => ({ fontSize: `${size}mm`, lineHeight: 1.15, fontWeight: HEAVY, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", width: "100%", padding: "0 1mm", flexShrink: 0 }) as const;
+  const px = w === 40 ? 160 : 120, wide = (px * 25.4) / 96, name = (look.si && p.nameSi) || p.nameEn;
   let x = Math.round((w - fit.width) / 2 / 0.125) * 0.125;
-  const bars = [...fit.bars].map((e, k) => { const at = x; x += Number(e) * MODULE; return k % 2 === 0 ? <rect key={k} x={at + TRIM} y={0} width={Number(e) * MODULE - 2 * TRIM} height={10} /> : null; });
-  return <div className="label" style={{ width: `${w}mm`, height: `${h}mm`, padding: big ? "0.8mm 0" : "0.5mm 0", display: "flex", flexDirection: "column", alignItems: "flex-start", overflow: "hidden", color: "#000", background: "#fff", breakAfter: "page", breakInside: "avoid", textAlign: "center" }}>
-    <div style={{ padding: "0 1mm", width: "100%" }}>{big && look.shop && <div style={line(2, 600)}>{shop}</div>}<div lang={look.si ? "si" : "en"} style={line(big ? 2.5 : 2, 500)}>{(look.si && p.nameSi) || p.nameEn}</div></div>
-    <svg viewBox={`0 0 ${wide} 10`} preserveAspectRatio="none" shapeRendering="crispEdges" role="img" aria-label={code} style={{ width: px, maxWidth: "none", flex: "1 1 0", minHeight: 0, margin: "0.4mm 0 0.2mm", display: "block" }}>{bars}</svg>
-    <div style={{ ...line(big ? 2.2 : 1.8), width: "100%", fontVariantNumeric: "tabular-nums", letterSpacing: "0.2mm" }}>{code}</div>
-    {look.price && <div style={{ ...line(big ? 3 : 2.3, 700), width: "100%", fontVariantNumeric: "tabular-nums" }}>Rs. {formatLKR(p.priceMinor)}</div>}
+  const bars = [...fit.bars].map((e, k) => { const from = x, size = Number(e) * fit.unit; x += size; return k % 2 === 0 ? <rect key={k} x={from + TRIM} y={0} width={size - 2 * TRIM} height={10} /> : null; });
+  return <div className="label" style={{ width: `${w}mm`, height: `${h}mm`, padding: `${at.pad}mm 0`, display: "flex", flexDirection: "column", alignItems: "flex-start", overflow: "hidden", color: "#000", background: "#fff", breakAfter: "page", breakInside: "avoid", textAlign: "center" }}>
+    {!!at.shop && look.shop && <div style={line(fitText(shop, at.shop, w))}>{shop}</div>}
+    <svg viewBox={`0 0 ${wide} 10`} preserveAspectRatio="none" shapeRendering="crispEdges" role="img" aria-label={code} style={{ width: px, maxWidth: "none", flex: "1 1 0", minHeight: 0, margin: "0.3mm 0 0.2mm", display: "block" }}>{bars}</svg>
+    <div style={{ ...line(at.code), fontVariantNumeric: "tabular-nums", letterSpacing: "0.2mm" }}>{code}</div>
+    <div lang={look.si ? "si" : "en"} style={line(fitText(name, at.name, w))}>{name}</div>
+    {look.price && <div style={{ ...line(at.cash), fontVariantNumeric: "tabular-nums" }}>Rs. {formatLKR(p.priceMinor)}</div>}
   </div>;
 }
 interface Row { p: Product; n: string; code: string | undefined }
@@ -43,7 +44,7 @@ export function Labels() {
   const base = { branchId: b, kind: "STOCK", categoryId: cat === "all" ? "" : cat }, found = useGet<Product[]>("products", `/products${qs({ ...base, q, limit: cat ? 100 : 6 })}`, listing);
   useEffect(() => { let on = true; if (from?.items) void Promise.all(from.items.map(async (i) => { const p = await get<Product>(`/products/${i.id}?branchId=${b}`); return { p, n: String(i.n), code: newest(p) }; })).then((r) => on && setRows(r)).catch(() => {}); return () => { on = false; }; }, [from, b]);
   const join = (list: Product[]) => setRows((r) => { const have = new Set(r.map((x) => x.p.id)); return [...r, ...list.filter((p) => p.kind === "STOCK" && !have.has(p.id)).map((p) => ({ p, n: "1", code: newest(p) }))]; });
-  const scan = useAction(async () => { const code = q.trim(); if (!code) return; const p = await get<Product>(`/products/barcode/${encodeURIComponent(code)}?branchId=${b}`).catch(() => found.data?.[0]); if (!p) throw new Error("No products found"); join([p]); setQ(""); });
+  const scan = useAction(async () => { const code = q.trim(); if (!code) return; const p = await get<Product>(`/products/barcode/${encodeURIComponent(code)}?branchId=${b}`).catch(() => found.data?.[0]); if (!p) throw new Error("No products found"); join([p]); setQ((now) => (now.trim() === code ? "" : now)); });
   const addAll = useAction(async () => {
     const all: Product[] = []; let cursor = "";
     do { const r = await api<Product[]>("GET", `/products${qs({ ...base, q, limit: 200, cursor })}`); all.push(...r.data); cursor = r.meta?.nextCursor ?? ""; } while (cursor && all.length < 1000);

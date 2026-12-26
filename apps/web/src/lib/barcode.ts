@@ -22,11 +22,11 @@ export function ean13(s: string): string {
 }
 export const LABELS = { "30x15": { w: 30, h: 15 }, "40x20": { w: 40, h: 20 } } as const;
 export type LabelSize = keyof typeof LABELS;
-/** One bar unit is 0.25 mm: exactly two dots on a 203 dpi label printer. Thinner bars do not scan reliably, so a code that does not fit is refused. */
-export const MODULE = 0.25;
-export function fitBarcode(code: string, widthMm: number): { bars: string; width: number } | null {
+/** One bar unit in mm: three dots on a 203 dpi label printer where the label has room, otherwise two. Thinner bars do not scan reliably, so a code that does not fit is refused. */
+const UNITS = [0.375, 0.25];
+export function fitBarcode(code: string, widthMm: number): { bars: string; width: number; unit: number } | null {
   let bars: string, quiet = 20;
   if (isEan13(code)) { bars = ean13(code); quiet = 18; } else try { bars = code128(code); } catch { return null; }
-  const width = [...bars].reduce((n, x) => n + Number(x), 0) * MODULE;
-  return width + quiet * MODULE <= widthMm ? { bars, width } : null;
+  const n = [...bars].reduce((s, x) => s + Number(x), 0), unit = UNITS.find((u) => (n + quiet) * u <= widthMm);
+  return unit ? { bars, width: n * unit, unit } : null;
 }
