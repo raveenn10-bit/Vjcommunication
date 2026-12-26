@@ -5,7 +5,9 @@ import { Download, Plus, Printer, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DeleteButton } from "../components/actions";
 import { SetPin } from "../components/pin";
-import { printNode, Receipt, type Sale } from "../components/receipt";
+import { Printers } from "../components/printers";
+import { printNode, Receipt } from "../components/receipt";
+import { sample } from "./sample";
 import { Alert, Badge, Button, Check, Dialog, List, Load, Page, Pick, Table, Text, useGet, useToast, when } from "../components/ui";
 import { api, download, useAction } from "../lib/api";
 import { useMe, useSession } from "../lib/session";
@@ -44,7 +46,7 @@ function RoleForm({ r, onClose }: { r: any; onClose: () => void }) {
 }
 export function Settings() {
   const { t, biz } = useSession();
-  return <Page title={t("Settings")}><div className="grid items-start gap-4 lg:grid-cols-2">{biz("settings.manage") && <Business />}<div className="grid gap-4"><PinCard /><Shortcuts /><Password /><section className="panel grid gap-2 p-4"><h2 className="font-semibold">{t("Install on this device")}</h2><p>{t("Android: open the browser menu and choose Install app. iPhone: tap Share, then Add to Home Screen.")}</p></section></div></div></Page>;
+  return <Page title={t("Settings")}><div className="grid items-start gap-4 lg:grid-cols-2">{biz("settings.manage") && <Business />}<div className="grid gap-4"><Printers /><PinCard /><Shortcuts /><Password /><section className="panel grid gap-2 p-4"><h2 className="font-semibold">{t("Install on this device")}</h2><p>{t("Android: open the browser menu and choose Install app. iPhone: tap Share, then Add to Home Screen.")}</p></section></div></div></Page>;
 }
 function Business() { const q = useGet<any>("settings", "/settings"); return <section className="panel p-4"><Load q={q}>{(d) => <BusinessForm key={d.version} d={d} />}</Load></section>; }
 function BusinessForm({ d }: { d: any }) {
@@ -76,10 +78,6 @@ function Password() {
   const { t } = useSession(), toast = useToast(), [a, setA] = useState(""), [b, setB] = useState(""), s = useAction(async () => { await api("POST", "/auth/change-password", { currentPassword: a, newPassword: b }); setA(""); setB(""); toast(t("Password changed")); });
   return <form className="panel grid gap-4 p-4" onSubmit={(e) => { e.preventDefault(); void s.run(); }}><h2 className="font-semibold">{t("Change your password")}</h2><Alert error={s.error} /><Text type="password" autoComplete="current-password" required label={t("Current password")} value={a} onValue={setA} error={s.fields.currentPassword} /><Text type="password" autoComplete="new-password" required label={t("New password")} hint="Use at least 10 characters" value={b} onValue={setB} error={s.fields.newPassword} /><Button type="submit" busy={s.busy} className="justify-self-start">{t("Change password")}</Button></form>;
 }
-const sample = (me: ReturnType<typeof useMe>, receipt: ReceiptConfig): Sale => ({ id: "sample", branchId: "", invoiceNo: "SAMPLE-000123", committedAt: "2026-01-15T06:30:00Z", customerId: null, subtotalMinor: 53000, discountMinor: 3000, taxMinor: 0, totalMinor: 50000, returnedMinor: 0, returnStatus: "NONE", customerBalanceMinor: null, tax: { enabled: false, name: "", rateBp: 0, inclusive: true }, receipt,
-  identity: { businessName: me.business.displayName, legalName: "", logoAssetId: me.business.logoAssetId, branchName: me.branches[0]?.name ?? "", address: "Sample address", phone: "000 000 0000", cashier: "Sample cashier", customer: "Sample customer" },
-  items: [{ id: "1", sku: "SAMPLE-1", nameEn: "Exercise Book 120 Pages with a long name", nameSi: "අභ්‍යාස පොත පිටු 120", unitLabel: "pcs", quantity: 2, priceMinor: 18000, listMinor: 18000, grossMinor: 36000, discountMinor: 0, netMinor: 36000, returnedQty: 0, kind: "STOCK" }, { id: "2", sku: "SAMPLE-2", nameEn: "Photocopy A4", nameSi: "ඡායා පිටපත් A4", unitLabel: "page", quantity: 17, priceMinor: 1000, listMinor: 1000, grossMinor: 17000, discountMinor: 0, netMinor: 17000, returnedQty: 0, kind: "SERVICE" }],
-  payments: [{ method: "cash", appliedMinor: 50000, tenderedMinor: 100000, changeMinor: 50000, reference: "" }], returns: [] });
 export function ReceiptDesign() {
   const { t, lang } = useSession(), me = useMe(), qc = useQueryClient(), toast = useToast(), q = useGet<any[]>("templates", "/receipt-templates"), tpl = q.data?.[0], active = tpl?.versions.find((v: any) => v.id === tpl.activeVersionId), [c, setC] = useState<ReceiptConfig>(DEFAULT_RECEIPT), set = (o: Partial<ReceiptConfig>) => setC({ ...c, ...o });
   useEffect(() => { if (active) setC(active.config); }, [active?.id]);

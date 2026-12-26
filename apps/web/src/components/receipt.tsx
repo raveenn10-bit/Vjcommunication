@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { mode } from "../lib/api";
 import { code128 } from "../lib/barcode";
+import { printDirect } from "../lib/printers";
 import { si } from "../lib/si";
 
 export interface Sale {
@@ -60,4 +61,8 @@ export async function printNode(node: React.ReactNode, paper: ReceiptConfig["pap
     document.head.appendChild(style); host.style.cssText = ""; window.print();
   } finally { host.style.cssText = ""; root.unmount(); style.remove(); }
 }
-export const printSale = (s: Sale, copy = false) => printNode(<Receipt sale={s} copy={copy} />, s.receipt.paper);
+/** Straight to the bill printer chosen in Settings, or through the print window. */
+export async function printSale(s: Sale, copy = false) {
+  if (s.receipt.paper !== "A4" && (await printDirect("bill", async () => [await (await import("../lib/bill-image")).billSheet(s, copy)]))) return;
+  await printNode(<Receipt sale={s} copy={copy} />, s.receipt.paper);
+}

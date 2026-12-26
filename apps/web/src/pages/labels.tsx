@@ -3,16 +3,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Barcode, Plus, Printer, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
+import { PrinterNote } from "../components/printers";
 import { printNode } from "../components/receipt";
-import { Alert, Badge, Button, Check, Dialog, Empty, Loading, Page, Pick, Text, useGet } from "../components/ui";
+import { Alert, Badge, Button, Check, Dialog, Empty, Loading, Page, Pick, Text, useGet, useToast } from "../components/ui";
 import { fitBarcode, LABELS, MODULE, type LabelSize } from "../lib/barcode";
 import { api, get, qs, store, useAction } from "../lib/api";
+import { labelSheet, type Look } from "../lib/label-image";
+import { printDirect } from "../lib/printers";
 import { useMe, useSession } from "../lib/session";
 import type { Product } from "./pos";
 
 /** Print engines paint every dot that a bar touches. Trimming 0.015 mm from each side stops bars from growing by a dot. */
 const TRIM = 0.015;
-interface Look { size: LabelSize; price: boolean; shop: boolean; si: boolean }
 /**
  * One label, drawn in millimetres. Every bar edge sits on a whole dot of a 203 dpi printer (0.125 mm).
  * The drawing starts at the label's own edge and is a whole number of CSS pixels wide, because browsers
@@ -35,7 +37,7 @@ function Label({ p, code, look, shop }: { p: Product; code: string | undefined; 
 interface Row { p: Product; n: string; code: string | undefined }
 const newest = (p: Product) => p.barcodes.at(-1);
 export function Labels() {
-  const { t, lang, branchId, can } = useSession(), me = useMe(), qc = useQueryClient(), from = useLocation().state as { items?: { id: string; n: number }[] } | null, b = branchId || me.branches[0]!.id, manage = can("catalog.manage", "");
+  const { t, lang, branchId, can } = useSession(), me = useMe(), qc = useQueryClient(), toast = useToast(), from = useLocation().state as { items?: { id: string; n: number }[] } | null, b = branchId || me.branches[0]!.id, manage = can("catalog.manage", "");
   const [look, setLook] = useState<Look>({ size: store.get("vj_label") === "40x20" ? "40x20" : "30x15", price: true, shop: true, si: false }), [rows, setRows] = useState<Row[]>([]), [q, setQ] = useState(""), [cat, setCat] = useState(""), [ask, setAsk] = useState(false);
   const { w, h } = LABELS[look.size], cats = useGet<{ id: string; name: string; active: number }[]>("categories", "/categories"), listing = !!q.trim() || !!cat;
   const base = { branchId: b, kind: "STOCK", categoryId: cat === "all" ? "" : cat }, found = useGet<Product[]>("products", `/products${qs({ ...base, q, limit: cat ? 100 : 6 })}`, listing);
@@ -53,7 +55,7 @@ export function Labels() {
     setAsk(false); void qc.invalidateQueries({ queryKey: ["products"] });
   });
   const ready = rows.filter((r) => Number(r.n) > 0 && r.code && fitBarcode(r.code, w)), total = ready.reduce((n, r) => n + Number(r.n), 0), shop = me.business.displayName, none = rows.filter((r) => !r.code).map((r) => r.p.id), nameOf = (p: Product) => (lang === "si" && p.nameSi) || p.nameEn, chosen = new Set(rows.map((r) => r.p.id));
-  const print = useAction(() => printNode(<>{ready.flatMap((r) => Array.from({ length: Number(r.n) }, (_, k) => <Label key={r.p.id + k} p={r.p} code={r.code} look={look} shop={shop} />))}</>, { w, h }));
+  const print = useAction(async () => { if (await printDirect("label", () => Promise.all(ready.map((r) => labelSheet(r.p, r.code!, look, shop, Number(r.n)))))) return toast(t("Sent to the printer")); await printNode(<>{ready.flatMap((r) => Array.from({ length: Number(r.n) }, (_, k) => <Label key={r.p.id + k} p={r.p} code={r.code} look={look} shop={shop} />))}</>, { w, h }); });
   const up = (id: string, o: Partial<Row>) => setRows((r) => r.map((x) => (x.p.id === id ? { ...x, ...o } : x)));
   return <Page title={t("Barcode labels")} actions={<Button kind="primary" busy={print.busy} disabled={!total || total > 1000} onClick={() => print.run()}><Printer className="size-4" aria-hidden />{t("Print")} ({total})</Button>}>
     <Alert error={scan.error ?? addAll.error ?? make.error ?? print.error} />{total > 1000 && <Alert>{t("Print up to 1,000 labels at a time")}</Alert>}
@@ -64,7 +66,7 @@ export function Labels() {
         <ul className="max-h-72 overflow-y-auto">{found.data.map((p) => <li key={p.id}><button type="button" disabled={chosen.has(p.id)} className="flex min-h-11 w-full items-center justify-between gap-3 px-3 text-left hover:bg-canvas disabled:opacity-60" onClick={() => join([p])}><span>{nameOf(p)} <span className="num text-mute">{p.sku}</span></span>{chosen.has(p.id) ? <Badge tone="good">{t("Added")}</Badge> : !p.barcodes.length && <Badge tone="warn">{t("No barcode yet")}</Badge>}</button></li>)}</ul></>}</div>}
       <Pick label={t("Label size")} value={look.size} onValue={(v) => { setLook({ ...look, size: v as LabelSize }); store.set("vj_label", v); }}>{Object.entries(LABELS).map(([k, l]) => <option key={k} value={k}>{l.w} x {l.h} mm</option>)}</Pick>
       <div className="flex flex-wrap items-end gap-x-6"><Check label={t("Show the price")} checked={look.price} onChange={(price) => setLook({ ...look, price })} />{w === 40 && <Check label={t("Show the shop name")} checked={look.shop} onChange={(s) => setLook({ ...look, shop: s })} />}<Check label={t("Use Sinhala names")} checked={look.si} onChange={(s) => setLook({ ...look, si: s })} /></div>
-      <p className="text-mute md:col-span-2">{t("In the print window choose the label printer, the same label size, margins None and scale 100%.")} {t("Printed size is smaller than this preview")}.</p></section>
+      <div className="md:col-span-2"><PrinterNote job="label">{t("In the print window choose the label printer, the same label size, margins None and scale 100%.")}</PrinterNote><p className="text-mute">{t("Printed size is smaller than this preview")}.</p></div></section>
     <section className="panel">{!rows.length ? <Empty>{t("Choose a category or search a product, then choose how many labels to print")}</Empty> : <div className="flex flex-wrap items-center gap-2 border-b border-line p-3"><span className="mr-auto font-semibold">{rows.length} {t("products chosen")}</span>
       {manage && !!none.length && <Button kind="primary" busy={make.busy} onClick={() => make.run(none, "missing")}><Barcode className="size-4" aria-hidden />{t("Create missing barcodes")} ({none.length})</Button>}{manage && <Button onClick={() => setAsk(true)}><Barcode className="size-4" aria-hidden />{t("New barcodes for all")}</Button>}
       <Button onClick={() => setRows(rows.map((r) => ({ ...r, n: String(Math.min(r.p.stockQty ?? 0, 9999)) })))}>{t("One label for each in stock")}</Button><Button kind="quiet" onClick={() => setRows([])}>{t("Clear list")}</Button></div>}

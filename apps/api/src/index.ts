@@ -5,6 +5,7 @@ import { auth, publicAuth, requireUser } from "./auth";
 import { catalog } from "./catalog";
 import { ApiError, dbError, pickDatabase, uid, type AppEnv, type Bindings } from "./lib";
 import { money } from "./money";
+import { print } from "./print";
 import { reports } from "./reports";
 import { sales } from "./sales";
 
@@ -31,7 +32,7 @@ app.use("*", async (c, next) => {
 app.get("/health", async (c) => { await c.env.DB.prepare("SELECT 1").first(); return c.json({ data: { ok: true } }); });
 app.route("/", publicAuth);
 app.use("*", requireUser);
-for (const r of [auth, catalog, sales, money, reports, admin]) app.route("/", r);
+for (const r of [auth, catalog, sales, money, reports, admin, print]) app.route("/", r);
 app.notFound((c) => c.json({ error: { code: "NOT_FOUND", message: "Not found", requestId: c.var.requestId } }, 404));
 app.onError((err, c) => {
   const e = err instanceof ApiError ? err : /D1_|SQLITE/.test(String(err)) ? dbError(err) : new ApiError(500, "INTERNAL", "Something went wrong");

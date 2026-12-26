@@ -69,7 +69,9 @@ const Toasts = createContext<(m: string) => void>(() => {});
 export const useToast = () => useContext(Toasts);
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [m, setM] = useState(""), timer = useRef(0);
-  const show = useCallback((x: string) => { setM(x); clearTimeout(timer.current); timer.current = window.setTimeout(() => setM(""), 3500); }, []);
+  const show = useCallback((x: string) => { setM(x); clearTimeout(timer.current); timer.current = window.setTimeout(() => setM(""), Math.max(3500, x.length * 70)); }, []);
+  const { t } = useSession();
+  useEffect(() => { const h = (e: Event) => { const d = (e as CustomEvent<{ text: string; name: string }>).detail; show(`${t(d.text)} ${d.name}`); }; addEventListener("vj-notice", h); return () => removeEventListener("vj-notice", h); }, [show, t]);
   return <Toasts.Provider value={show}>{children}<div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 z-50 grid justify-items-center px-4 lg:bottom-6">{m && <div key={m} className="m-rise rounded-lg bg-navy px-4 py-3 font-medium text-white shadow-lg">{m}</div>}</div></Toasts.Provider>;
 }
 /** Branch choice inside a form. It follows the branch in the top bar. */
