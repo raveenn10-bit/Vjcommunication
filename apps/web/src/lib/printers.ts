@@ -30,7 +30,20 @@ async function connect(ms: number) {
 }
 /** Opens the connection early, so the first bill does not wait for it. */
 export const warmUp = () => { if (chosen.bill || chosen.label) void connect(15_000).catch(() => {}); };
-export async function findPrinters(): Promise<string[]> { const qz = await connect(30_000); return [...((await qz.printers.find()) as string[])].sort((a, b) => a.localeCompare(b)); }
+/** Windows' own "printers" that only make files. */
+const VIRTUAL = /\bPDF\b|XPS|OneNote|\bFax\b|AnyDesk|Send To|TeamViewer/i;
+// The shop has an Xprinter XP-Q833L for bills and an XP-470B for labels. Windows often lists a bill printer by its driver's name, such as "XP-80C".
+const LABEL = /\d{3}B\b|label|barcode|\bTSC\b|zebra|\bZDesigner/i, BILL = /Q\d{3}|\b(XP|POS|ZJ|RP)-?\s?(58|80)|\b(58|80)\s?mm|receipt|\bTM-/i;
+export const looksLike = (name: string): Job | null => (VIRTUAL.test(name) ? null : LABEL.test(name) ? "label" : BILL.test(name) ? "bill" : null);
+let found: string[] | null = null;
+export const useFound = () => useSyncExternalStore((f) => { heard.add(f); return () => heard.delete(f); }, () => found);
+/** Lists the computer's printers and, for a job that has none yet, picks the one printer that is clearly made for it. */
+export async function findPrinters(): Promise<string[]> {
+  const qz = await connect(30_000), all = (await qz.printers.find()) as string[];
+  found = all.filter((n) => !VIRTUAL.test(n)).sort((a, b) => a.localeCompare(b));
+  for (const job of ["bill", "label"] as const) { const fit = found.filter((n) => looksLike(n) === job); if (!chosen[job] && fit.length === 1) setPrinter(job, fit[0]!); }
+  for (const f of heard) f(); return found;
+}
 
 /** Prints and returns true, or returns false when the print window should open instead. */
 export async function printDirect(job: Job, sheets: () => Promise<Sheet[]> | Sheet[]): Promise<boolean> {

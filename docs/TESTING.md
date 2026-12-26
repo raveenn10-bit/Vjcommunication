@@ -5,7 +5,7 @@ Last run: 24 December 2026, on the local emulator (Miniflare D1/R2) and Chromium
 | Suite | Result | Covers |
 |---|---|---|
 | Typecheck, lint, build | Pass | All packages |
-| `pnpm test` | 48 of 48 | See below |
+| `pnpm test` | 49 of 49 | See below |
 | `pnpm test:e2e` | 20 of 20 | Barcode labels in both sizes, one on each page; new barcodes for a whole category; edit, WhatsApp and cancel a bill; demo mode on and off; PIN set, lock and unlock; password asked again for a backup; Scan, sell and print by keyboard; answer lost after saving (one bill only); hold and reopen; return; 22 owner pages at 360, 768, 1024 and 1440 px in English and Sinhala with no sideways overflow or script errors |
 
 ## Acceptance gates

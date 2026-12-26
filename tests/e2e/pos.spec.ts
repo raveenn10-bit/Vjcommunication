@@ -154,18 +154,18 @@ async function tray(page: Page) {
     if (m.certificate) { cert = m.certificate; return reply(null); } if (m.call === "getVersion") return reply("2.3.0");
     const hash = createHash("sha256").update(JSON.stringify({ call: m.call, params: m.params, timestamp: m.timestamp })).digest("hex");
     if (m.signAlgorithm !== "SHA512" || !createVerify("RSA-SHA512").update(hash).verify(cert, m.signature ?? "", "base64")) bad.push(m.call);
-    if (m.call === "printers.find") return reply(["XP-80C (bills)", "XP-365B (labels)", "Microsoft Print to PDF"]); if (m.call === "print") jobs.push(m.params); reply(null);
+    if (m.call === "printers.find") return reply(["Microsoft Print to PDF", "Xprinter XP-470B", "XP-Q833L", "OneNote (Desktop)"]); if (m.call === "print") jobs.push(m.params); reply(null);
   }));
   return { jobs, bad };
 }
 test("bills and labels go straight to their own printers", async ({ page }) => {
   const { jobs, bad } = await tray(page); await signIn(page, "manager"); await page.addInitScript(() => { window.print = () => { (window as any).windows = ((window as any).windows ?? 0) + 1; }; });
-  await page.goto("/settings"); await page.getByRole("button", { name: "Find printers" }).click(); await page.getByLabel("Bill printer", { exact: true }).selectOption("XP-80C (bills)"); await page.getByLabel("Barcode label printer", { exact: true }).selectOption("XP-365B (labels)");
+  await page.goto("/settings"); await page.getByRole("button", { name: "Find printers" }).click(); await expect(page.getByLabel("Bill printer", { exact: true })).toHaveValue("XP-Q833L"); await expect(page.getByLabel("Barcode label printer", { exact: true })).toHaveValue("Xprinter XP-470B"); await expect(page.getByRole("option", { name: /PDF|OneNote/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Test bill" }).click(); await expect.poll(() => jobs.length).toBe(1); await page.getByRole("button", { name: "Test label" }).click(); await expect.poll(() => jobs.length).toBe(2);
-  expect(jobs[0]).toMatchObject({ printer: { name: "XP-80C (bills)" }, options: { units: "mm", size: { width: 72 }, margins: 0 } }); expect(jobs[1]).toMatchObject({ printer: { name: "XP-365B (labels)" }, options: { size: { width: 30, height: 15 } } });
-  await page.goto("/sales"); await page.getByRole("button", { name: /MAIN-/ }).first().click(); await page.getByRole("button", { name: "Reprint" }).click(); await expect.poll(() => jobs.length).toBe(3); expect(jobs[2].printer.name).toBe("XP-80C (bills)");
+  expect(jobs[0]).toMatchObject({ printer: { name: "XP-Q833L" }, options: { units: "mm", size: { width: 72 }, margins: 0 } }); expect(jobs[1]).toMatchObject({ printer: { name: "Xprinter XP-470B" }, options: { size: { width: 30, height: 15 } } });
+  await page.goto("/sales"); await page.getByRole("button", { name: /MAIN-/ }).first().click(); await page.getByRole("button", { name: "Reprint" }).click(); await expect.poll(() => jobs.length).toBe(3); expect(jobs[2].printer.name).toBe("XP-Q833L");
   await page.goto("/inventory/labels"); await page.getByLabel("Choose by category").selectOption({ label: "Pens & Pencils" }); await page.getByRole("button", { name: "Add all of these" }).click(); await page.getByLabel("Labels", { exact: true }).first().fill("3");
-  await expect(page.getByText("XP-365B (labels)")).toBeVisible(); await page.getByRole("button", { name: /^Print \(/ }).click(); await expect.poll(() => jobs.length).toBe(4); expect(jobs[3].printer.name).toBe("XP-365B (labels)"); expect(jobs[3].data.length).toBeGreaterThan(5);
+  const at = page.getByLabel("Barcode label printer", { exact: true }); await expect(at).toHaveValue("Xprinter XP-470B"); await expect(at.getByRole("option")).toHaveCount(3); await page.getByRole("button", { name: /^Print \(/ }).click(); await expect.poll(() => jobs.length).toBe(4); expect(jobs[3].printer.name).toBe("Xprinter XP-470B"); expect(jobs[3].data.length).toBeGreaterThan(5);
   expect(bad).toEqual([]); expect(await page.evaluate(() => (window as any).windows ?? 0)).toBe(0);
   if (process.env.JOBS) (await import("node:fs")).writeFileSync(process.env.JOBS, JSON.stringify(jobs));
 });

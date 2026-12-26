@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Barcode, Plus, Printer, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
-import { PrinterNote } from "../components/printers";
+import { LabelPrinter } from "../components/printers";
 import { printNode } from "../components/receipt";
 import { Alert, Badge, Button, Check, Dialog, Empty, Loading, Page, Pick, Text, useGet, useToast } from "../components/ui";
 import { fitBarcode, LABELS, MODULE, type LabelSize } from "../lib/barcode";
@@ -65,8 +65,9 @@ export function Labels() {
       {listing && <div className="rounded-lg border border-line md:col-span-2">{found.isPending ? <Loading /> : !found.data?.length ? <Empty>{t("No products found")}</Empty> : <><div className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-2 pl-3"><span className="text-mute">{t("Tap a product to add it")}</span><Button kind="primary" busy={addAll.busy} onClick={() => addAll.run()}><Plus className="size-4" aria-hidden />{t("Add all of these")}</Button></div>
         <ul className="max-h-72 overflow-y-auto">{found.data.map((p) => <li key={p.id}><button type="button" disabled={chosen.has(p.id)} className="flex min-h-11 w-full items-center justify-between gap-3 px-3 text-left hover:bg-canvas disabled:opacity-60" onClick={() => join([p])}><span>{nameOf(p)} <span className="num text-mute">{p.sku}</span></span>{chosen.has(p.id) ? <Badge tone="good">{t("Added")}</Badge> : !p.barcodes.length && <Badge tone="warn">{t("No barcode yet")}</Badge>}</button></li>)}</ul></>}</div>}
       <Pick label={t("Label size")} value={look.size} onValue={(v) => { setLook({ ...look, size: v as LabelSize }); store.set("vj_label", v); }}>{Object.entries(LABELS).map(([k, l]) => <option key={k} value={k}>{l.w} x {l.h} mm</option>)}</Pick>
-      <div className="flex flex-wrap items-end gap-x-6"><Check label={t("Show the price")} checked={look.price} onChange={(price) => setLook({ ...look, price })} />{w === 40 && <Check label={t("Show the shop name")} checked={look.shop} onChange={(s) => setLook({ ...look, shop: s })} />}<Check label={t("Use Sinhala names")} checked={look.si} onChange={(s) => setLook({ ...look, si: s })} /></div>
-      <div className="md:col-span-2"><PrinterNote job="label">{t("In the print window choose the label printer, the same label size, margins None and scale 100%.")}</PrinterNote><p className="text-mute">{t("Printed size is smaller than this preview")}.</p></div></section>
+      <LabelPrinter />
+      <div className="flex flex-wrap items-end gap-x-6 md:col-span-2"><Check label={t("Show the price")} checked={look.price} onChange={(price) => setLook({ ...look, price })} />{w === 40 && <Check label={t("Show the shop name")} checked={look.shop} onChange={(s) => setLook({ ...look, shop: s })} />}<Check label={t("Use Sinhala names")} checked={look.si} onChange={(s) => setLook({ ...look, si: s })} /><p className="text-mute">{t("Printed size is smaller than this preview")}.</p></div>
+      </section>
     <section className="panel">{!rows.length ? <Empty>{t("Choose a category or search a product, then choose how many labels to print")}</Empty> : <div className="flex flex-wrap items-center gap-2 border-b border-line p-3"><span className="mr-auto font-semibold">{rows.length} {t("products chosen")}</span>
       {manage && !!none.length && <Button kind="primary" busy={make.busy} onClick={() => make.run(none, "missing")}><Barcode className="size-4" aria-hidden />{t("Create missing barcodes")} ({none.length})</Button>}{manage && <Button onClick={() => setAsk(true)}><Barcode className="size-4" aria-hidden />{t("New barcodes for all")}</Button>}
       <Button onClick={() => setRows(rows.map((r) => ({ ...r, n: String(Math.min(r.p.stockQty ?? 0, 9999)) })))}>{t("One label for each in stock")}</Button><Button kind="quiet" onClick={() => setRows([])}>{t("Clear list")}</Button></div>}

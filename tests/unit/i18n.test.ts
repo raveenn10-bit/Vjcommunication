@@ -1,3 +1,4 @@
+import { looksLike } from "../../apps/web/src/lib/printers";
 import { expect, it } from "vitest";
 import { si } from "../../apps/web/src/lib/si";
 import { keys } from "../../scripts/i18n-keys.mjs";
@@ -5,6 +6,7 @@ import { code128, ean13, fitBarcode, isEan13 } from "../../apps/web/src/lib/barc
 
 const INTERNAL = new Set(["timeout", "sign", "LLLLLL", "ADJUST_IN", "deriveBits", "Idempotency-Key header is required"]);
 it("every text on screen has Sinhala", () => { expect(keys().filter((k) => !INTERNAL.has(k) && !si[k])).toEqual([]); });
+it("tells the shop's bill printer from its label printer", () => { expect(["XP-Q833L", "XP-80C", "XP-80", "POS-80C", "Xprinter XP-470B", "XP-470B (Copy 1)", "XP-365B", "Microsoft Print to PDF", "HP LaserJet 1020"].map(looksLike)).toEqual(["bill", "bill", "bill", "bill", "label", "label", "label", null, null]); });
 it("encodes a Code 128 barcode", () => {
   // Start B, data, checksum, stop: 11 modules each, 13 for stop.
   const w = code128("MAIN-000001"); expect([...w].reduce((s, x) => s + Number(x), 0)).toBe(11 * 13 + 13);

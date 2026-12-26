@@ -724,8 +724,8 @@ export const si: Record<string, string> = {
   "Download this file and copy it into the QZ Tray folder. Keep its name.": "මේ file එක බාගෙන QZ Tray folder එකට copy කරන්න. නම මාරු කරන්න එපා.",
   "Close QZ Tray (the green icon near the clock, then Exit) and open it again.": "QZ Tray වහලා (ඔරලෝසුව ළඟ කොළ පාට icon එක, ඊට පස්සේ Exit) ආයෙත් අරින්න.",
   "Press Find printers. If the browser asks to connect to this computer, choose Allow.": "“Printers හොයන්න” ඔබන්න. Browser එක මේ computer එකට සම්බන්ධ වෙන්න අවසර ඉල්ලුවොත් Allow ඔබන්න.",
-  "Change printer": "Printer එක මාරු කරන්න",
-  "Choose the printer once in Settings": "Settings වලින් printer එක එක පාරක් තෝරන්න",
   "Could not reach the printer directly. Choose this printer in the print window:": "Printer එකට කෙලින්ම යවන්න බැරි වුණා. Print window එකේ මේ printer එක තෝරන්න:",
   "Direct printing is not set up yet": "කෙලින්ම print කිරීම තාම සකස් කරලා නැහැ",
+  "QZ Tray was not found on this computer. Open it, or do the first-time setup in Settings.": "මේ computer එකේ QZ Tray හම්බුණේ නැහැ. ඒක අරින්න, නැත්නම් Settings වලින් මුල් පාර කරන්න ඕන දේවල් කරන්න.",
+  "Printer settings": "Printer settings",
 };
